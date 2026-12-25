@@ -154,7 +154,8 @@ struct Crimson : AudioProcessor {
         for (int i = 0; i < synth.getNumVoices(); ++i) static_cast<Voice*>(synth.getVoice(i))->prepare(sr);
         delay.setSize(2, int(sr * 2)); delay.clear(); writePos = 0;
     }
-    bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getMainOutputChannelSet() == AudioChannelSet::stereo(); }
+    void releaseResources() override {}    
+bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getMainOutputChannelSet() == AudioChannelSet::stereo(); }
     void processBlock(AudioBuffer<float>& buf, MidiBuffer& midi) override {
         ScopedNoDenormals nd; buf.clear();
         keys.processNextMidiBuffer(midi, 0, buf.getNumSamples(), true);
