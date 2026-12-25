@@ -3,7 +3,7 @@
 using namespace juce;
 
 // parameter indices: two oscillators of 8, then the rest
-enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, PHASER, COMP, FDRIVE, GLIDE, MACRO, AMODE=MACRO+4, ARATE, AOCT, AGATE, SYNC, LMODE=SYNC+4, ASYNC=LMODE+4, F2TYPE, F2CUT, DTYPE, FLANGE, SLVL, SSEMI, E3, OC=E3+8, F2RES=OC+8, F3TYPE, F3CUT, F3RES, F1OUT, F2OUT, RA, RB, RC, RSUB, RSMP, XMIX, XTONE, CRATE, CDEPTH, CFB, FRATE, FDEPTH, FFB, PRATE, PDEPTH, PFB, PFREQ, DSYNC, DMODE, DDAMP, VSIZE, VDAMP, VWIDTH, CRATIO, CATK, CREL, EQLO, EQHI, SWIDTH, OD, RD=OD+8, TYPE, SPM=TYPE+3, FKEY=SPM+3, FVEL=FKEY+3, SM2=FVEL+3, SA2=SM2+4, SSC=SA2+4, SNO=SSC+4, NUM=SNO+4 };
+enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, PHASER, COMP, FDRIVE, GLIDE, MACRO, AMODE=MACRO+4, ARATE, AOCT, AGATE, SYNC, LMODE=SYNC+4, ASYNC=LMODE+4, F2TYPE, F2CUT, DTYPE, FLANGE, SLVL, SSEMI, E3, OC=E3+8, F2RES=OC+8, F3TYPE, F3CUT, F3RES, F1OUT, F2OUT, RA, RB, RC, RSUB, RSMP, XMIX, XTONE, CRATE, CDEPTH, CFB, FRATE, FDEPTH, FFB, PRATE, PDEPTH, PFB, PFREQ, DSYNC, DMODE, DDAMP, VSIZE, VDAMP, VWIDTH, CRATIO, CATK, CREL, EQLO, EQHI, SWIDTH, OD, RD=OD+8, TYPE, SPM=TYPE+3, FKEY=SPM+3, FVEL=FKEY+3, SM2=FVEL+3, SA2=SM2+4, SSC=SA2+4, SNO=SSC+4, FINE=SNO+4, TMODE=FINE+4, RDEN=TMODE+4, RSRC=RDEN+4, NUM=RSRC+4 };
 static int oscBase(int o) { return o < 2 ? o * 8 : o == 2 ? OC : OD; }
 struct Def { String id, name; float lo, hi, def, mid; StringArray choices; bool whole; };
 
@@ -74,6 +74,10 @@ static const std::vector<Def>& defs() {
         for (int i = 0; i < 4; ++i) k("sa2" + String(i), "Amount 2", 0, 1, 0);
         for (int i = 0; i < 4; ++i) k("ssc" + String(i), "Scan", -1, 1, 0);
         for (int i = 0; i < 4; ++i) k("sno" + String(i), "Breath", 0, 1, 0);
+        for (int i = 0; i < 4; ++i) k("fine" + String(i), "Fine", -100, 100, 0, 0, true);
+        for (int i = 0; i < 4; ++i) c("tune" + String(i), "Tuning", { "Semitones", "Harmonics", "Ratio" }, 0);
+        for (int i = 0; i < 4; ++i) k("rden" + String(i), "Divide by", 1, 16, 1, 0, true);
+        for (int i = 0; i < 4; ++i) c("rsrc" + String(i), "Ratio to", { "Played note", "Oscillator A", "Oscillator B", "Oscillator C" }, 0);
         jassert((int) d.size() == NUM);
         return d;
     }();
@@ -362,6 +366,18 @@ struct Voice : SynthesiserVoice {
         if (type == 5) { const float q = 256 - a * 252; return std::floor(p * q) / q; }
         return p;
     }
+    // semitones above the played note, following another oscillator in ratio mode
+    float tuning(int o, int depth) const {
+        const int b = oscBase(o), mode = (int) s.v(TMODE + o);
+        float steps = std::round(s.mv(b + 4, last));
+        if (mode > 0) steps = 12 * std::log2(steps >= 0 ? steps + 1 : 1 / (1 - steps));
+        if (mode == 2) {
+            steps -= 12 * std::log2(jmax(1.f, s.v(RDEN + o)));
+            const int from = (int) s.v(RSRC + o) - 1;
+            if (from >= 0 && from != o && depth < 3) steps += tuning(from, depth + 1);
+        }
+        return steps + s.mv(FINE + o, last) * .01f;
+    }
     void renderNextBlock(AudioBuffer<float>& out, int start, int num) override {
         if (!isVoiceActive()) return;
         const double sr = getSampleRate();
@@ -401,7 +417,7 @@ struct Voice : SynthesiserVoice {
                 q.kind = s.kind(o);
                 if (q.kind == 1) { q.t = &s.spec[(size_t) o]; q.type = 0; q.amt = 0; q.pos = jmin(1.f, (s.specAge[o] + start + n) / 512.f); }
                 q.count = (int) mv(b+5); q.lvl = mv(b+7) / std::sqrt((float) q.count);
-                const float base = pitch + std::round(mv(b+4));
+                const float base = pitch + tuning(o, 0);
                 q.mip = Table::level(hz(base + .5f) * (q.type == 2 ? 1 + q.amt * 7 : 1.f), sr);
                 for (int u = 0; u < q.count; ++u) {
                     const float spread = q.count > 1 ? 2.f * u / (q.count - 1) - 1 : 0;
@@ -1433,6 +1449,10 @@ struct Editor : Component, Timer, DragAndDropContainer {
             for (int i : pn.list) ids.push_back(i);
             if (pn.extra >= 0) ids.push_back(pn.extra);
             if (pn.extra2 >= 0) ids.push_back(pn.extra2);
+            for (int o = 0; o < 4; ++o) {
+                const auto semi = std::find(ids.begin(), ids.end(), oscBase(o) + 4);
+                if (semi != ids.end()) ids.insert(semi + 1, FINE + o);
+            }
             for (int i : ids) { if (defs()[(size_t) i].choices.isEmpty()) ++nk; else if (i < TYPE) ++nb; }
             int b = 0, k = 0; const auto a = pn.area;
             for (int i : ids) {
@@ -1463,7 +1483,17 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     if (env >= 0) { envComps[env].add(s); envComps[env].add(lab); }
                     const int fk = pn.first == FTYPE ? 0 : pn.first == F2TYPE ? 1 : pn.first == F3TYPE ? 2 : -1;
                     if (fk >= 0) { filtComps[fk].add(s); filtComps[fk].add(lab); }
-                    auto refresh = [this, s, lab, i] { showRoute(*lab, i); s->depth = proc.s.src[i] > 0 ? proc.s.depth[i].load() : 0.f; s->bi = proc.s.isBipolar(i); s->repaint(); };
+                    for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4)
+                        s->textFromValueFunction = [this, o](double v) {
+                            const int n = roundToInt(v);
+                            if (proc.s.v(TMODE + o) < .5f) return String(n);
+                            if (proc.s.v(TMODE + o) > 1.5f) {
+                                const int den = roundToInt(proc.s.v(RDEN + o));
+                                return n >= 0 ? String(n + 1) + ":" + String(den) : "1:" + String((1 - n) * den);
+                            }
+                            return n >= 0 ? "x" + String(n + 1) : "1/" + String(1 - n);
+                        };
+                    auto refresh = [this, s, lab, i] { s->updateText(); showRoute(*lab, i); s->depth = proc.s.src[i] > 0 ? proc.s.depth[i].load() : 0.f; s->bi = proc.s.isBipolar(i); s->repaint(); };
                     s->changeDepth = [this, s, i](float d) { proc.setRoute(i, proc.s.src[i], d); s->depth = d; s->repaint(); };
                     s->onValueChange = [s] { s->repaint(); };
                     refresh(); refreshers.push_back(refresh);
@@ -1605,6 +1635,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
         return StringArray { "Envelope 2", "Velocity", "Key", "Random", "Envelope 3", "Envelope 4" }[r - 9];
     }
     String knobName(int i) const {
+        for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4 && proc.s.v(TMODE + o) > .5f) return proc.s.v(TMODE + o) > 1.5f ? "Ratio" : "Harm";
         for (int o = 0; o < 3; ++o) {
             const int k = i - oscBase(o), kind = proc.s.kind(o); if (k < 2 || k > 7) continue;
             static const char* sampleNames[6] = { "Start", "Loop", "Semi", "Unison", "Detune", "Level" };
@@ -1641,10 +1672,25 @@ struct Editor : Component, Timer, DragAndDropContainer {
             m.addItem(900, "Bipolar (moves both ways)", true, proc.s.isBipolar(i));
             m.addItem(901, "Unipolar (moves one way)", true, ! proc.s.isBipolar(i));
         }
+        for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4) {
+            const int tune = (int) proc.s.v(TMODE + o);
+            m.addSeparator(); m.addSectionHeader("Tuning");
+            m.addItem(950, "Semitones", true, tune == 0); m.addItem(951, "Harmonics", true, tune == 1); m.addItem(952, "Ratio", true, tune == 2);
+            if (tune == 2) {
+                PopupMenu den, from; const auto& names = defs()[(size_t) (RSRC + o)].choices;
+                for (int k = 1; k <= 16; ++k) den.addItem(960 + k, String(k), true, k == roundToInt(proc.s.v(RDEN + o)));
+                for (int k = 0; k < 4; ++k) from.addItem(980 + k, names[k], k != o + 1, k == (int) proc.s.v(RSRC + o));
+                m.addSubMenu("Ratio: second number", den); m.addSubMenu("Ratio: relative to", from);
+            }
+        }
         m.addItem(999, "Remove modulation", proc.s.src[i] > 0);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&knob), [safe = Component::SafePointer<Editor>(this), refresh, i](int id) {
             if (safe == nullptr || id == 0) return;
-            if (id == 900 || id == 901) safe->proc.setPolarity(i, id == 900);
+            if (id >= 950 && id < 990) {
+                auto set = [&](int param, int value) { auto* q = safe->proc.s.param[(size_t) param]; q->setValueNotifyingHost(q->convertTo0to1((float) value)); };
+                for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4) { if (id < 960) set(TMODE + o, id - 950); else if (id < 980) set(RDEN + o, id - 960); else set(RSRC + o, id - 980); }
+            }
+            else if (id == 900 || id == 901) safe->proc.setPolarity(i, id == 900);
             else if (id == 999) safe->proc.setRoute(i, 0, 0);
             else safe->proc.setRoute(i, (id - 1) / 10 + 1, amounts[(id - 1) % 10]);
             refresh();
