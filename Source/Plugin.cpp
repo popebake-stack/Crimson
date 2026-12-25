@@ -179,6 +179,8 @@ struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table>
         return div <= 0 ? freeHz : bpm / 60.f / beats[jmin(div, 7)];
     }
     std::atomic<int> src[NUM] {}; std::atomic<float> depth[NUM] {};
+    mutable std::atomic<float> visSrc[14] {}, visFx[14] {};
+    static bool isEffect(int i) { return (i >= DRIVE && i <= COMP) || i == FLANGE || (i >= XMIX && i <= SWIDTH); }
     std::atomic<bool> flip[NUM] {}; float freePh[4] {};
     static bool nativeBipolar(int r) { return r <= 4 || r == 11; }
     bool isBipolar(int i) const { return nativeBipolar(src[i].load()) != flip[i].load(); }
@@ -316,6 +318,7 @@ struct Voice : SynthesiserVoice {
             last[8] = envVal; last[9] = vel; last[10] = (note - 60) / 48.f; last[11] = rnd;
             e3.setParameters({ mv(E3), mv(E3+1), mv(E3+2), mv(E3+3) }); e4.setParameters({ mv(E3+4), mv(E3+5), mv(E3+6), mv(E3+7) });
             for (int k = 0; k < chunk; ++k) { last[12] = e3.getNextSample(); last[13] = e4.getNextSample(); }
+            for (int k = 4; k < 14; ++k) s.visSrc[k] = last[k];
             const float gl = s.v(GLIDE);
             cur += (note - cur) * (gl < .001f ? 1.f : 1 - std::exp(-chunk / float(sr * gl * .3)));
             for (int i = 0; i < 4; ++i) {
@@ -326,7 +329,7 @@ struct Voice : SynthesiserVoice {
                 m[(int) mv(b+1)] += last[i];
                 lfoPh[i] += float(s.rateHz((int) s.v(SYNC + i), mv(b+2)) * chunk / sr);
                 if ((int) s.v(LMODE + i) == 1) lfoPh[i] = jmin(lfoPh[i], .9999f);
-                s.visPh[i] = lfoPh[i];
+                s.visPh[i] = lfoPh[i]; s.visSrc[i] = last[i];
                 if (lfoPh[i] >= 1) { lfoPh[i] -= std::floor(lfoPh[i]); held[i] = rng.nextFloat() * 2 - 1; }
             }
             auto hz = [](float x) { return 440.f * std::pow(2.f, (x - 69) / 12.f); };
@@ -698,9 +701,11 @@ struct Crimson : AudioProcessor {
             s.freePh[i] = gPh[i];
         }
         auto fx = [&](int i) { return s.mv(i, lv); };
+        for (int k = 0; k < 14; ++k) s.visFx[k] = lv[k];
         bool playing = false;
         for (int i = 0; i < synth.getNumVoices(); ++i) playing = playing || synth.getVoice(i)->isVoiceActive();
         if (! playing) {
+            for (int k = 0; k < 14; ++k) s.visSrc[k] = lv[k];
             float c = 0; for (int i = 0; i < 4; ++i) { if ((int) s.v(LFO + i * 4 + 1) == 3) c += lv[i]; s.visPh[i] = gPh[i]; s.visEnv[i] = 0; }
             s.visCut[0] = jlimit(20.f, 20000.f, fx(CUT) * std::pow(2.f, c * 4)); s.visRes[0] = fx(RES);
             s.visCut[1] = fx(F2CUT); s.visRes[1] = fx(F2RES); s.visCut[2] = fx(F3CUT); s.visRes[2] = fx(F3RES);
@@ -1091,7 +1096,7 @@ struct FilterEditor : Component {
 
 template <class Base> struct Mod : Base, DragAndDropTarget {
     std::function<void()> menu; std::function<void(int)> drop; std::function<void(float)> changeDepth; std::function<void()> open;
-    float depth = 0, startDepth = 0; bool hover = false, editing = false, bi = true;
+    float depth = 0, startDepth = 0, reach = 0, live = -1; int index = -1; bool hover = false, editing = false, bi = true;
     void mouseDown(const MouseEvent& e) override {
         editing = e.mods.isAltDown() && depth != 0;
         if (e.mods.isPopupMenu()) menu(); else if (editing) startDepth = depth; else if (open) open(); else Base::mouseDown(e);
@@ -1120,8 +1125,15 @@ template <class Base> struct Mod : Base, DragAndDropTarget {
             const float radius = jmin(w, h) * .5f - 1, pos = (float) this->valueToProportionOfLength(this->getValue());
             const auto rp = this->getRotaryParameters();
             auto angle = [&](float p) { return rp.startAngleRadians + jlimit(0.f, 1.f, p) * (rp.endAngleRadians - rp.startAngleRadians); };
-            Path arc; arc.addCentredArc(w * .5f, h * .5f, radius, radius, 0, angle(bi ? pos - std::abs(depth) : jmin(pos, pos + depth)), angle(bi ? pos + std::abs(depth) : jmax(pos, pos + depth)), true);
-            g.setColour(depth > 0 ? ink.withAlpha(.8f) : grey); g.strokePath(arc, PathStrokeType(1.5f));
+            const float r0 = bi ? pos - std::abs(reach) : jmin(pos, pos + reach), r1 = bi ? pos + std::abs(reach) : jmax(pos, pos + reach);
+            const PathStrokeType stroke(2.2f, PathStrokeType::curved, PathStrokeType::rounded);
+            Path arc; arc.addCentredArc(w * .5f, h * .5f, radius, radius, 0, angle(r0), angle(r1), true);
+            g.setColour(cyan.withAlpha(.32f)); g.strokePath(arc, stroke);
+            if (live >= 0) {
+                Path moving; moving.addCentredArc(w * .5f, h * .5f, radius, radius, 0, angle(jmin(pos, live)), angle(jmax(pos, live)), true);
+                g.setColour(cyan); g.strokePath(moving, stroke);
+                const float a = angle(live); dot(g, w * .5f + std::sin(a) * radius, h * .5f - std::cos(a) * radius, 2);
+            }
         }
     }
 };
@@ -1198,7 +1210,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     else box->setBounds(a.getX() + 10 + (b % cols) * w, a.getY() + 28 + (b / cols) * 26, w - 4, 22);
                     if (i < TYPE) ++b;
                 } else {
-                    auto* s = new Mod<Slider>(); knobs.add(s); s->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
+                    auto* s = new Mod<Slider>(); knobs.add(s); s->index = i; s->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
                     s->setTextBoxStyle(Slider::TextBoxBelow, false, 64, 15); add(s, pn.page);
                     sa.add(new AudioProcessorValueTreeState::SliderAttachment(c.state, d.id, *s));
                     auto* lab = new Label({}, d.name); labels.add(lab); lab->setJustificationType(Justification::centred);
@@ -1400,6 +1412,16 @@ struct Editor : Component, Timer, DragAndDropContainer {
             const int bin = jlimit(1, 511, (int) std::pow(512.f, (39 - y) / 39.f));
             const float v = jlimit(0.f, 1.f, std::log10(1 + d[bin]) * .5f);
             spectro.setPixelAt(119, y, Colours::black.interpolatedWith(red, jmin(1.f, v * 2)).interpolatedWith(white, jmax(0.f, v * 2 - 1)));
+        }
+        float src[14], fxs[14];
+        for (int k = 0; k < 14; ++k) { src[k] = proc.s.visSrc[k]; fxs[k] = proc.s.visFx[k]; }
+        for (auto* slider : knobs) {
+            auto* m = static_cast<Mod<Slider>*>(slider);
+            if (m->depth == 0) { m->live = -1; continue; }
+            const int from = proc.s.src[m->index];
+            m->reach = m->depth * (from >= 1 && from <= 4 ? proc.s.v(LFO + (from - 1) * 4 + 3) : 1.f);
+            const auto* q = proc.s.param[(size_t) m->index];
+            m->live = q->convertTo0to1(proc.s.mv(m->index, Shared::isEffect(m->index) ? fxs : src));
         }
         updateTypes(false); clock += 1.f / 30; repaint();
     }
