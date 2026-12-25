@@ -2,120 +2,185 @@
 #include <juce_dsp/juce_dsp.h>
 using namespace juce;
 
-enum P { aPos,aSemi,aUni,aDet,aLvl, bPos,bSemi,bUni,bDet,bLvl, sub,noise, fType,cut,res,fEnv,
-         eA,eD,eS,eR, mA,mD,mS,mR, lRate,lDest,lAmt, drive,dMix,dTime,dFb,verb, gain, NUM };
-struct Def { const char* id; const char* name; float lo, hi, def, mid; };
-static const Def defs[NUM] = {
- {"aPos","Position",0,1,.66f,0},{"aSemi","Semi",-24,24,0,0},{"aUni","Unison",1,7,3,0},{"aDet","Detune",0,1,.2f,0},{"aLvl","Level",0,1,.8f,0},
- {"bPos","Position",0,1,1,0},{"bSemi","Semi",-24,24,-12,0},{"bUni","Unison",1,7,1,0},{"bDet","Detune",0,1,.2f,0},{"bLvl","Level",0,1,0,0},
- {"sub","Sub",0,1,0,0},{"noise","Noise",0,1,0,0},
- {"fType","Type",0,2,0,0},{"cut","Cutoff",20,20000,6000,1000},{"res","Reso",0,1,.15f,0},{"fEnv","Env Amt",-1,1,.2f,0},
- {"eA","Attack",.001f,8,.005f,.5f},{"eD","Decay",.001f,8,.3f,.5f},{"eS","Sustain",0,1,.8f,0},{"eR","Release",.001f,8,.2f,.5f},
- {"mA","Attack",.001f,8,.005f,.5f},{"mD","Decay",.001f,8,.5f,.5f},{"mS","Sustain",0,1,.2f,0},{"mR","Release",.001f,8,.3f,.5f},
- {"lRate","Rate",.02f,30,2,2},{"lDest","Target",0,2,0,0},{"lAmt","Amount",0,1,0,0},
- {"drive","Drive",0,1,0,0},{"dMix","Delay",0,1,0,0},{"dTime","Time",.02f,1.5f,.35f,.3f},{"dFb","Feedback",0,.9f,.35f,0},{"verb","Reverb",0,1,.1f,0},
- {"gain","Gain",0,1,.5f,0}};
+// parameter indices: two oscillators of 8, then the rest
+enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, NUM };
+struct Def { String id, name; float lo, hi, def, mid; StringArray choices; bool whole; };
 
-// 4 morphable frames (sine, triangle, saw, square), band-limited per octave
-struct Tables {
-    static constexpr int N = 2048, L = 11;
-    float t[4][L][N + 1] {};
-    Tables() {
-        std::vector<float> s(N);
-        for (int i = 0; i < N; ++i) s[i] = std::sin(MathConstants<float>::twoPi * i / N);
-        for (int f = 0; f < 4; ++f) for (int l = 0; l < L; ++l) {
-            for (int h = 1; h <= (1024 >> l) && h < N / 2; ++h) {
-                bool odd = h & 1; float a = 0;
-                if (f == 0) a = h == 1 ? 1.f : 0.f;
-                if (f == 1 && odd) a = .81f / float(h * h) * ((h / 2) & 1 ? -1.f : 1.f);
-                if (f == 2) a = .6f / h;
-                if (f == 3 && odd) a = 1.f / h;
-                if (a != 0) for (int i = 0; i < N; ++i) t[f][l][i] += a * s[(i * h) & (N - 1)];
-            }
-            t[f][l][N] = t[f][l][0];
+static const std::vector<Def>& defs() {
+    static const std::vector<Def> all = [] {
+        std::vector<Def> d;
+        auto k = [&](String id, String n, float lo, float hi, float def, float mid = 0, bool whole = false) { d.push_back({ id, n, lo, hi, def, mid, {}, whole }); };
+        auto c = [&](String id, String n, StringArray items, int def) { d.push_back({ id, n, 0, float(items.size() - 1), float(def), 0, items, true }); };
+        for (int o = 0; o < 2; ++o) {
+            String x = o ? "b" : "a";
+            c(x+"Tab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "User WAV" }, o);
+            c(x+"Warp", "Warp", { "Warp Off", "Bend", "Sync", "Mirror" }, 0);
+            k(x+"Pos", "Position", 0, 1, .66f); k(x+"WAmt", "Warp", 0, 1, 0); k(x+"Semi", "Semi", -24, 24, o ? -12.f : 0.f, 0, true);
+            k(x+"Uni", "Unison", 1, 7, o ? 1.f : 3.f, 0, true); k(x+"Det", "Detune", 0, 1, .2f); k(x+"Lvl", "Level", 0, 1, o ? 0.f : .8f);
         }
+        k("sub", "Sub", 0, 1, 0); k("noise", "Noise", 0, 1, 0);
+        c("fType", "Type", { "Low 12", "Band 12", "High 12", "Low 24" }, 0);
+        k("cut", "Cutoff", 20, 20000, 6000, 1000); k("res", "Reso", 0, 1, .15f); k("fEnv", "Env Amt", -1, 1, .2f);
+        for (String x : { "e", "m" }) {
+            k(x+"A", "Attack", .001f, 8, .005f, .5f); k(x+"D", "Decay", .001f, 8, .4f, .5f);
+            k(x+"S", "Sustain", 0, 1, x == "e" ? .8f : .2f); k(x+"R", "Release", .001f, 8, .25f, .5f);
+        }
+        for (int i = 1; i <= 4; ++i) {
+            String x = "l" + String(i);
+            c(x+"Shape", "Shape", { "Sine", "Triangle", "Saw", "Square", "Sample & Hold", "Custom" }, 0);
+            c(x+"Dest", "Target", { "Off", "A Position", "B Position", "Cutoff", "Pitch", "A Warp", "B Warp", "Volume" }, 0);
+            k(x+"Rate", "Rate", .02f, 30, 2, 2); k(x+"Amt", "Amount", 0, 1, .5f);
+        }
+        k("drive", "Drive", 0, 1, 0); k("chorus", "Chorus", 0, 1, 0); k("dMix", "Delay", 0, 1, 0);
+        k("dTime", "Time", .02f, 1.5f, .35f, .3f); k("dFb", "Feedback", 0, .9f, .35f); k("verb", "Reverb", 0, 1, .1f); k("gain", "Gain", 0, 1, .5f);
+        jassert((int) d.size() == NUM);
+        return d;
+    }();
+    return all;
+}
+
+// every table is a set of 2048-sample frames, band-limited per octave with an FFT
+struct Table {
+    static constexpr int N = 2048, L = 11;
+    int frames; std::vector<float> d;
+    float* at(int f, int l) { return d.data() + (size_t) (f * L + l) * (N + 1); }
+    const float* at(int f, int l) const { return d.data() + (size_t) (f * L + l) * (N + 1); }
+    Table(const std::vector<float>& raw) : frames((int) raw.size() / N), d((size_t) frames * L * (N + 1)) {
+        dsp::FFT fft(11); std::vector<float> spec(2 * N), work(2 * N); float peak = 1.0e-6f;
+        for (int f = 0; f < frames; ++f) {
+            std::fill(spec.begin(), spec.end(), 0.f);
+            std::copy_n(raw.begin() + f * N, N, spec.begin());
+            fft.performRealOnlyForwardTransform(spec.data());
+            spec[0] = spec[1] = 0;
+            for (int l = 0; l < L; ++l) {
+                work = spec;
+                for (int h = (1024 >> l) + 1; h <= N / 2; ++h) work[2 * h] = work[2 * h + 1] = 0;
+                fft.performRealOnlyInverseTransform(work.data());
+                std::copy_n(work.begin(), N, at(f, l)); at(f, l)[N] = work[0];
+                if (l == 0) for (int i = 0; i < N; ++i) peak = jmax(peak, std::abs(work[i]));
+            }
+        }
+        for (auto& x : d) x /= peak;
     }
     float get(float pos, int l, float ph) const {
-        float x = ph * N, fp = pos * 3; int i = (int) x, f = jmin((int) fp, 2);
-        float fr = x - i, m = fp - f;
-        float a = t[f][l][i] + fr * (t[f][l][i + 1] - t[f][l][i]);
-        float b = t[f + 1][l][i] + fr * (t[f + 1][l][i + 1] - t[f + 1][l][i]);
+        const float x = ph * N, fp = pos * (frames - 1);
+        const int i = jlimit(0, N - 1, (int) x), f = jlimit(0, jmax(0, frames - 2), (int) fp), g = jmin(f + 1, frames - 1);
+        const float fr = x - i, m = fp - f;
+        const float a = at(f, l)[i] + fr * (at(f, l)[i + 1] - at(f, l)[i]);
+        const float b = at(g, l)[i] + fr * (at(g, l)[i + 1] - at(g, l)[i]);
         return a + m * (b - a);
     }
-    static int level(float hz, double sr) {
-        int l = 0; while (l < L - 1 && (1024 >> l) * hz > sr * .5) ++l; return l;
-    }
+    static int level(float hz, double sr) { int l = 0; while (l < L - 1 && (1024 >> l) * hz > sr * .5) ++l; return l; }
 };
-static const Tables& tables() { static const Tables t; return t; }
-using Params = std::array<std::atomic<float>*, NUM>;
+
+static float shape(int type, float p) {
+    if (type == 0) return std::sin(MathConstants<float>::twoPi * p);
+    if (type == 1) return 1 - 4 * std::abs(p - .5f);
+    if (type == 2) return 2 * p - 1;
+    return p < .5f ? 1.f : -1.f;
+}
+static std::shared_ptr<const Table> builtIn(int which) {
+    static const auto make = [](int w) {
+        const int frames = w == 0 ? 4 : 8;
+        std::vector<float> r((size_t) frames * Table::N);
+        for (int f = 0; f < frames; ++f) for (int i = 0; i < Table::N; ++i) {
+            const float p = float(i) / Table::N;
+            r[(size_t) (f * Table::N + i)] = w == 0 ? shape(f, p) : w == 1 ? (p < .5f - f * .064f ? 1.f : -1.f)
+                                            : shape(0, p) + .7f * shape(0, std::fmod(p * (f + 1), 1.f));
+        }
+        return std::make_shared<const Table>(r);
+    };
+    static const std::shared_ptr<const Table> t[3] = { make(0), make(1), make(2) };
+    return t[which];
+}
+
+struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table> user[2];
+    std::atomic<float> curve[4][256];
+    float v(int i) const { return p[(size_t) i]->load(); }
+    const Table& table(int o) const { const int t = (int) v(o * 8); if (t == 3) return user[o] ? *user[o] : *builtIn(0); return *builtIn(t); }
+};
 
 struct Sound : SynthesiserSound { bool appliesToNote(int) override { return true; } bool appliesToChannel(int) override { return true; } };
 
 struct Voice : SynthesiserVoice {
-    const Params& p; ADSR amp, mod; dsp::StateVariableTPTFilter<float> filt; Random rng;
-    float ph[2][7] {}, subPh = 0, lfoPh = 0, vel = 0, bend = 0; int note = 60;
-    Voice(const Params& params) : p(params) {}
-    float v(int i) const { return p[i]->load(); }
+    const Shared& s; ADSR amp, mod; dsp::StateVariableTPTFilter<float> f1, f2; Random rng;
+    float ph[2][7] {}, subPh = 0, lfoPh[4] {}, held[4] {}, vel = 0, bend = 0; int note = 60;
+    Voice(const Shared& sh) : s(sh) {}
     bool canPlaySound(SynthesiserSound*) override { return true; }
-    void prepare(double sr) { amp.setSampleRate(sr); mod.setSampleRate(sr); filt.prepare({ sr, 512, 2 }); }
+    void prepare(double sr) { amp.setSampleRate(sr); mod.setSampleRate(sr); f1.prepare({ sr, 512, 2 }); f2.prepare({ sr, 512, 2 }); }
     void startNote(int n, float velocity, SynthesiserSound*, int wheel) override {
-        note = n; vel = velocity; pitchWheelMoved(wheel); lfoPh = subPh = 0;
+        note = n; vel = velocity; pitchWheelMoved(wheel); subPh = 0;
+        for (auto& x : lfoPh) x = 0;
+        for (auto& x : held) x = rng.nextFloat() * 2 - 1;
         for (auto& o : ph) for (auto& x : o) x = rng.nextFloat();
-        amp.reset(); mod.reset(); filt.reset(); amp.noteOn(); mod.noteOn();
+        amp.reset(); mod.reset(); f1.reset(); f2.reset(); amp.noteOn(); mod.noteOn();
     }
-    void stopNote(float, bool tail) override {
-        if (tail) { amp.noteOff(); mod.noteOff(); } else { amp.reset(); clearCurrentNote(); }
-    }
+    void stopNote(float, bool tail) override { if (tail) { amp.noteOff(); mod.noteOff(); } else { amp.reset(); clearCurrentNote(); } }
     void pitchWheelMoved(int w) override { bend = 2.f * (w - 8192) / 8192.f; }
     void controllerMoved(int, int) override {}
+    static float warp(int type, float a, float p) {
+        if (type == 1) return p / (p + (1 + a * 7) * (1 - p));
+        if (type == 2) { const float x = p * (1 + a * 7); return x - std::floor(x); }
+        if (type == 3) return p + a * ((p < .5f ? p * 2 : 2 - p * 2) * .999f - p);
+        return p;
+    }
     void renderNextBlock(AudioBuffer<float>& out, int start, int num) override {
         if (!isVoiceActive()) return;
-        const double sr = getSampleRate(); const auto& tb = tables();
-        amp.setParameters({ v(eA), v(eD), v(eS), v(eR) }); mod.setParameters({ v(mA), v(mD), v(mS), v(mR) });
-        filt.setType((dsp::StateVariableTPTFilterType) (int) v(fType));
-        filt.setResonance(.707f + v(res) * 8);
+        const double sr = getSampleRate();
+        amp.setParameters({ s.v(ENV), s.v(ENV+1), s.v(ENV+2), s.v(ENV+3) });
+        mod.setParameters({ s.v(ENV+4), s.v(ENV+5), s.v(ENV+6), s.v(ENV+7) });
+        const int type = (int) s.v(FTYPE);
+        f1.setType((dsp::StateVariableTPTFilterType) (type == 3 ? 0 : type));
+        f1.setResonance(.707f + s.v(RES) * 8); f2.setResonance(.707f);
         for (int n = 0; n < num; ) {
             const int chunk = jmin(16, num - n);
-            const float lfo = std::sin(MathConstants<float>::twoPi * lfoPh) * v(lAmt);
-            lfoPh = std::fmod(lfoPh + float(v(lRate) * chunk / sr), 1.f);
-            const int dest = (int) v(lDest);
-            const float pitch = note + bend + (dest == 2 ? lfo * 2 : 0);
-            auto hz = [](float m) { return 440.f * std::pow(2.f, (m - 69) / 12.f); };
-            struct Osc { float pos, lvl, inc[7], l[7], r[7]; int count, mip; } os[2];
+            float m[8] {};
+            for (int i = 0; i < 4; ++i) {
+                const int b = LFO + i * 4;
+                const int sh = (int) s.v(b);
+                const float val = sh == 4 ? held[i] : sh == 5 ? s.curve[i][jlimit(0, 255, int(lfoPh[i] * 256))].load() : shape(sh, lfoPh[i]);
+                m[(int) s.v(b+1)] += val * s.v(b+3);
+                lfoPh[i] += float(s.v(b+2) * chunk / sr);
+                if (lfoPh[i] >= 1) { lfoPh[i] -= std::floor(lfoPh[i]); held[i] = rng.nextFloat() * 2 - 1; }
+            }
+            auto hz = [](float x) { return 440.f * std::pow(2.f, (x - 69) / 12.f); };
+            const float pitch = note + bend + m[4] * 2;
+            struct Osc { const Table* t; float pos, amt, lvl, inc[7], l[7], r[7]; int count, mip, type; } os[2];
             for (int o = 0; o < 2; ++o) {
-                const int b = o * 5; auto& s = os[o];
-                s.pos = jlimit(0.f, 1.f, v(aPos + b) + (dest == 0 ? lfo : 0));
-                s.count = (int) v(aUni + b); s.lvl = v(aLvl + b) / std::sqrt((float) s.count);
-                const float base = pitch + std::round(v(aSemi + b));
-                s.mip = Tables::level(hz(base + .5f), sr);
-                for (int u = 0; u < s.count; ++u) {
-                    const float spread = s.count > 1 ? 2.f * u / (s.count - 1) - 1 : 0;
-                    s.inc[u] = float(hz(base + spread * v(aDet + b) * .5f) / sr);
-                    s.l[u] = std::sqrt(.5f * (1 - spread * .8f)); s.r[u] = std::sqrt(.5f * (1 + spread * .8f));
+                const int b = o * 8; auto& q = os[o];
+                q.t = &s.table(o); q.type = (int) s.v(b+1);
+                q.pos = jlimit(0.f, 1.f, s.v(b+2) + m[1+o]); q.amt = jlimit(0.f, 1.f, s.v(b+3) + m[5+o]);
+                q.count = (int) s.v(b+5); q.lvl = s.v(b+7) / std::sqrt((float) q.count);
+                const float base = pitch + std::round(s.v(b+4));
+                q.mip = Table::level(hz(base + .5f) * (q.type == 2 ? 1 + q.amt * 7 : 1.f), sr);
+                for (int u = 0; u < q.count; ++u) {
+                    const float spread = q.count > 1 ? 2.f * u / (q.count - 1) - 1 : 0;
+                    q.inc[u] = float(hz(base + spread * s.v(b+6) * .5f) / sr);
+                    q.l[u] = std::sqrt(.5f * (1 - spread * .8f)); q.r[u] = std::sqrt(.5f * (1 + spread * .8f));
                 }
             }
-            const float subInc = float(hz(pitch - 12) / sr);
+            const float subInc = float(hz(pitch - 12) / sr), vol = jlimit(0.f, 2.f, 1 + m[7]);
             for (int i = 0; i < chunk; ++i, ++n) {
                 float l = 0, r = 0;
                 for (int o = 0; o < 2; ++o) {
-                    auto& s = os[o];
-                    for (int u = 0; u < s.count; ++u) {
-                        const float x = tb.get(s.pos, s.mip, ph[o][u]) * s.lvl;
-                        l += x * s.l[u]; r += x * s.r[u];
-                        ph[o][u] += s.inc[u]; ph[o][u] -= std::floor(ph[o][u]);
+                    auto& q = os[o];
+                    for (int u = 0; u < q.count; ++u) {
+                        const float x = q.t->get(q.pos, q.mip, warp(q.type, q.amt, ph[o][u])) * q.lvl;
+                        l += x * q.l[u]; r += x * q.r[u];
+                        ph[o][u] += q.inc[u]; ph[o][u] -= std::floor(ph[o][u]);
                     }
                 }
-                const float c = std::sin(MathConstants<float>::twoPi * subPh) * v(sub) * .7f
-                              + (rng.nextFloat() * 2 - 1) * v(noise) * .4f;
+                const float c = shape(0, subPh) * s.v(SUB) * .7f + (rng.nextFloat() * 2 - 1) * s.v(NOISE) * .4f;
                 subPh += subInc; subPh -= std::floor(subPh);
                 const float e = mod.getNextSample();
                 if (i == 0) {
-                    const float oct = e * v(fEnv) * 6 + (dest == 1 ? lfo * 4 : 0);
-                    filt.setCutoffFrequency(jlimit(20.f, float(sr * .45), v(cut) * std::pow(2.f, oct)));
+                    const float cut = jlimit(20.f, float(sr * .45), s.v(CUT) * std::pow(2.f, e * s.v(FENV) * 6 + m[3] * 4));
+                    f1.setCutoffFrequency(cut); f2.setCutoffFrequency(cut);
                 }
-                const float g = amp.getNextSample() * vel * .35f;
-                out.addSample(0, start + n, filt.processSample(0, l + c) * g);
-                out.addSample(1, start + n, filt.processSample(1, r + c) * g);
+                const float g = amp.getNextSample() * vel * vol * .35f;
+                float fl = f1.processSample(0, l + c), fr = f1.processSample(1, r + c);
+                if (type == 3) { fl = f2.processSample(0, fl); fr = f2.processSample(1, fr); }
+                out.addSample(0, start + n, fl * g); out.addSample(1, start + n, fr * g);
             }
             if (!amp.isActive()) { clearCurrentNote(); break; }
         }
@@ -124,44 +189,83 @@ struct Voice : SynthesiserVoice {
 
 static AudioProcessorValueTreeState::ParameterLayout layout() {
     AudioProcessorValueTreeState::ParameterLayout l;
-    for (int i = 0; i < NUM; ++i) {
-        const auto& d = defs[i]; ParameterID id { d.id, 1 };
-        String full = String(d.id) + " " + d.name;
-        if (i == fType) l.add(std::make_unique<AudioParameterChoice>(id, full, StringArray { "Low", "Band", "High" }, 0));
-        else if (i == lDest) l.add(std::make_unique<AudioParameterChoice>(id, full, StringArray { "WT Pos", "Cutoff", "Pitch" }, 0));
+    for (auto& d : defs()) {
+        ParameterID id { d.id, 1 };
+        if (!d.choices.isEmpty()) l.add(std::make_unique<AudioParameterChoice>(id, d.id, d.choices, (int) d.def));
         else {
-            const bool whole = i == aSemi || i == bSemi || i == aUni || i == bUni;
-            NormalisableRange<float> range(d.lo, d.hi, whole ? 1.f : 0.f);
+            NormalisableRange<float> range(d.lo, d.hi, d.whole ? 1.f : 0.f);
             if (d.mid > 0) range.setSkewForCentre(d.mid);
-            l.add(std::make_unique<AudioParameterFloat>(id, full, range, d.def,
+            const bool whole = d.whole;
+            l.add(std::make_unique<AudioParameterFloat>(id, d.id, range, d.def,
                 AudioParameterFloatAttributes().withStringFromValueFunction([whole](float x, int) { return String(x, whole ? 0 : 2); })));
         }
     }
     return l;
 }
 
+struct Node { float x, y, c; };
+static float curveAt(const std::vector<Node>& n, float x) {
+    for (size_t i = 1; i < n.size(); ++i) if (x <= n[i].x) {
+        const float t = jlimit(0.f, 1.f, (x - n[i-1].x) / jmax(1.0e-5f, n[i].x - n[i-1].x));
+        return n[i-1].y + (n[i].y - n[i-1].y) * std::pow(t, std::pow(2.f, n[i-1].c * 4));
+    }
+    return n.back().y;
+}
+
 struct Crimson : AudioProcessor {
-    AudioProcessorValueTreeState state; Params p {}; Synthesiser synth; Reverb reverb;
+    AudioProcessorValueTreeState state; Shared s; Synthesiser synth; Reverb reverb; dsp::Chorus<float> chorus;
     AudioBuffer<float> delay; int writePos = 0; MidiKeyboardState keys;
     Crimson() : AudioProcessor(BusesProperties().withOutput("Out", AudioChannelSet::stereo(), true)),
                 state(*this, nullptr, "STATE", layout()) {
-        for (int i = 0; i < NUM; ++i) p[i] = state.getRawParameterValue(defs[i].id);
-        for (int i = 0; i < 16; ++i) synth.addVoice(new Voice(p));
-        synth.addSound(new Sound()); tables();
+        for (auto& d : defs()) s.p.push_back(state.getRawParameterValue(d.id));
+        for (int i = 0; i < 16; ++i) synth.addVoice(new Voice(s));
+        synth.addSound(new Sound()); builtIn(0);
+        for (int i = 0; i < 4; ++i) bake(i, getCurve(i));
     }
-    void prepareToPlay(double sr, int) override {
+    std::vector<Node> getCurve(int i) const {
+        std::vector<Node> n;
+        for (auto& item : StringArray::fromTokens(state.state.getProperty("curve" + String(i)).toString(), ";", "")) {
+            auto v = StringArray::fromTokens(item, ",", "");
+            if (v.size() == 3) n.push_back({ v[0].getFloatValue(), v[1].getFloatValue(), v[2].getFloatValue() });
+        }
+        if (n.size() < 2) n = { { 0, -1, 0 }, { .5f, 1, 0 }, { 1, -1, 0 } };
+        return n;
+    }
+    void bake(int i, const std::vector<Node>& n) { for (int k = 0; k < 256; ++k) s.curve[i][k] = curveAt(n, k / 255.f); }
+    void setCurve(int i, const std::vector<Node>& n) {
+        String text;
+        for (auto& p : n) text << p.x << "," << p.y << "," << p.c << ";";
+        state.state.setProperty("curve" + String(i), text, nullptr);
+        bake(i, n);
+    }
+    bool loadTable(int o, const File& file) {
+        AudioFormatManager fm; fm.registerBasicFormats();
+        std::unique_ptr<AudioFormatReader> in(fm.createReaderFor(file));
+        if (in == nullptr || in->lengthInSamples < 2) return false;
+        const int len = (int) jmin<int64>(in->lengthInSamples, 256 * Table::N);
+        AudioBuffer<float> b(1, len); in->read(&b, 0, len, 0, true, false);
+        std::vector<float> raw((size_t) jmax(1, len / Table::N) * Table::N);
+        for (size_t i = 0; i < raw.size(); ++i)
+            raw[i] = b.getSample(0, len >= Table::N ? (int) i : (int) (i * (size_t) len / Table::N));
+        auto t = std::make_shared<const Table>(raw);
+        { const ScopedLock lock(getCallbackLock()); s.user[o] = t; }
+        state.state.setProperty(o ? "userB" : "userA", file.getFullPathName(), nullptr);
+        return true;
+    }
+    void prepareToPlay(double sr, int block) override {
         synth.setCurrentPlaybackSampleRate(sr); reverb.setSampleRate(sr);
+        chorus.prepare({ sr, (uint32) block, 2 });
         for (int i = 0; i < synth.getNumVoices(); ++i) static_cast<Voice*>(synth.getVoice(i))->prepare(sr);
         delay.setSize(2, int(sr * 2)); delay.clear(); writePos = 0;
     }
-    void releaseResources() override {}    
-bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getMainOutputChannelSet() == AudioChannelSet::stereo(); }
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getMainOutputChannelSet() == AudioChannelSet::stereo(); }
     void processBlock(AudioBuffer<float>& buf, MidiBuffer& midi) override {
         ScopedNoDenormals nd; buf.clear();
         keys.processNextMidiBuffer(midi, 0, buf.getNumSamples(), true);
         synth.renderNextBlock(buf, midi, 0, buf.getNumSamples());
-        const float dr = 1 + p[drive]->load() * 12, mix = p[dMix]->load(), fb = p[dFb]->load();
-        const int size = delay.getNumSamples(), time = jlimit(1, size - 1, int(p[dTime]->load() * getSampleRate()));
+        const float dr = 1 + s.v(DRIVE) * 12, mix = s.v(DMIX), fb = s.v(DFB);
+        const int size = delay.getNumSamples(), time = jlimit(1, size - 1, int(s.v(DTIME) * getSampleRate()));
         for (int i = 0; i < buf.getNumSamples(); ++i) {
             for (int c = 0; c < 2; ++c) {
                 float x = buf.getSample(c, i);
@@ -172,10 +276,12 @@ bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getM
             }
             writePos = (writePos + 1) % size;
         }
-        Reverb::Parameters rp; rp.wetLevel = p[verb]->load() * .5f; rp.dryLevel = .8f; rp.roomSize = .7f;
+        chorus.setMix(s.v(CHORUS) * .5f);
+        dsp::AudioBlock<float> block(buf); chorus.process(dsp::ProcessContextReplacing<float>(block));
+        Reverb::Parameters rp; rp.wetLevel = s.v(VERB) * .5f; rp.dryLevel = .8f; rp.roomSize = .7f;
         reverb.setParameters(rp);
         reverb.processStereo(buf.getWritePointer(0), buf.getWritePointer(1), buf.getNumSamples());
-        buf.applyGain(p[gain]->load() * 1.5f);
+        buf.applyGain(s.v(GAIN) * 1.5f);
     }
     AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -189,65 +295,188 @@ bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getM
     const String getProgramName(int) override { return {}; }
     void changeProgramName(int, const String&) override {}
     void getStateInformation(MemoryBlock& m) override { if (auto x = state.copyState().createXml()) copyXmlToBinary(*x, m); }
-    void setStateInformation(const void* d, int n) override { if (auto x = getXmlFromBinary(d, n)) state.replaceState(ValueTree::fromXml(*x)); }
+    void setStateInformation(const void* data, int n) override {
+        if (auto x = getXmlFromBinary(data, n)) {
+            state.replaceState(ValueTree::fromXml(*x));
+            for (int i = 0; i < 4; ++i) bake(i, getCurve(i));
+            for (int o = 0; o < 2; ++o) {
+                const String path = state.state.getProperty(o ? "userB" : "userA").toString();
+                if (path.isNotEmpty()) loadTable(o, File(path));
+            }
+        }
+    }
 };
 
-static const Colour red(0xffd0102a), white(0xfffdfbfb), ink(0xff5a0712);
+static const Colour red(0xffd0102a), white(0xffffffff), paper(0xfff6f2f2), pale(0xffeddcdf), ink(0xff33161a);
+
+struct Flat : LookAndFeel_V4 {
+    Flat() {
+        setColour(Label::textColourId, ink);
+        setColour(Slider::textBoxTextColourId, ink); setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
+        setColour(ComboBox::backgroundColourId, paper); setColour(ComboBox::textColourId, ink);
+        setColour(ComboBox::outlineColourId, pale); setColour(ComboBox::arrowColourId, red);
+        setColour(PopupMenu::backgroundColourId, white); setColour(PopupMenu::textColourId, ink);
+        setColour(PopupMenu::highlightedBackgroundColourId, red); setColour(PopupMenu::highlightedTextColourId, white);
+        setColour(TextButton::buttonColourId, red); setColour(TextButton::textColourOffId, white);
+    }
+    void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&) override {
+        const float r = jmin(w, h) * .5f - 4, cx = x + w * .5f, cy = y + h * .5f, a = a0 + pos * (a1 - a0);
+        Path back, value;
+        back.addCentredArc(cx, cy, r, r, 0, a0, a1, true); value.addCentredArc(cx, cy, r, r, 0, a0, a, true);
+        g.setColour(pale); g.strokePath(back, PathStrokeType(4));
+        g.setColour(red); g.strokePath(value, PathStrokeType(4));
+        g.setColour(ink); g.drawLine(cx, cy, cx + std::sin(a) * (r - 3), cy - std::cos(a) * (r - 3), 2.5f);
+    }
+};
+
+struct CurveEditor : Component {
+    Crimson& proc; int lfo = 0, point = -1, segment = -1; float startC = 0;
+    std::vector<Node> n; TextButton close { "Close" }, reset { "Reset" };
+    CurveEditor(Crimson& c) : proc(c) {
+        addAndMakeVisible(close); addAndMakeVisible(reset);
+        close.onClick = [this] { setVisible(false); };
+        reset.onClick = [this] { n = { { 0, -1, 0 }, { .5f, 1, 0 }, { 1, -1, 0 } }; changed(); };
+    }
+    void open(int i) { lfo = i; n = proc.getCurve(i); setVisible(true); toFront(false); repaint(); }
+    void changed() { proc.setCurve(lfo, n); repaint(); }
+    Rectangle<float> graph() const { return getLocalBounds().toFloat().reduced(20).withTrimmedTop(30); }
+    juce::Point<float> screen(float x, float y) const { auto g = graph(); return { g.getX() + x * g.getWidth(), g.getCentreY() - y * g.getHeight() * .5f }; }
+    juce::Point<float> value(juce::Point<float> p) const {
+        auto g = graph();
+        return { jlimit(0.f, 1.f, (p.x - g.getX()) / g.getWidth()), jlimit(-1.f, 1.f, (g.getCentreY() - p.y) / (g.getHeight() * .5f)) };
+    }
+    int hit(juce::Point<float> p) const {
+        for (int i = 0; i < (int) n.size(); ++i) if (screen(n[(size_t) i].x, n[(size_t) i].y).getDistanceFrom(p) < 10) return i;
+        return -1;
+    }
+    void resized() override { reset.setBounds(getWidth() - 164, 12, 68, 24); close.setBounds(getWidth() - 88, 12, 68, 24); }
+    void mouseDown(const MouseEvent& e) override {
+        point = hit(e.position); segment = -1;
+        if (point >= 0) return;
+        const float x = value(e.position).x;
+        for (int i = 0; i + 1 < (int) n.size(); ++i)
+            if (x >= n[(size_t) i].x && x <= n[(size_t) i + 1].x) { segment = i; startC = n[(size_t) i].c; break; }
+    }
+    void mouseDrag(const MouseEvent& e) override {
+        const int last = (int) n.size() - 1;
+        if (point >= 0 && point <= last) {
+            auto v = value(e.position); auto& p = n[(size_t) point];
+            p.y = v.y;
+            if (point > 0 && point < last) p.x = jlimit(n[(size_t) point - 1].x, n[(size_t) point + 1].x, v.x);
+            changed();
+        } else if (segment >= 0 && segment < last) {
+            auto& a = n[(size_t) segment];
+            const float dir = n[(size_t) segment + 1].y >= a.y ? 1.f : -1.f;
+            a.c = jlimit(-1.f, 1.f, startC + dir * e.getDistanceFromDragStartY() / 120.f);
+            changed();
+        }
+    }
+    void mouseDoubleClick(const MouseEvent& e) override {
+        const int h = hit(e.position);
+        if (h > 0 && h + 1 < (int) n.size()) n.erase(n.begin() + h);
+        else if (h < 0 && graph().contains(e.position)) {
+            auto v = value(e.position);
+            for (size_t i = 1; i < n.size(); ++i) if (v.x <= n[i].x) { n.insert(n.begin() + (long) i, { v.x, v.y, 0 }); break; }
+        }
+        point = segment = -1; changed();
+    }
+    void paint(Graphics& g) override {
+        g.fillAll(white); g.setColour(red); g.drawRect(getLocalBounds(), 2);
+        g.setFont(15.f);
+        g.drawText("LFO " + String(lfo + 1) + ": double-click adds or removes a point, drag a line to bend it", 20, 12, 560, 24, Justification::centredLeft);
+        g.setColour(pale);
+        for (int i = 0; i <= 8; ++i) g.drawLine({ screen(i / 8.f, 1), screen(i / 8.f, -1) });
+        for (int i = -2; i <= 2; ++i) g.drawLine({ screen(0, i / 2.f), screen(1, i / 2.f) });
+        Path path; path.startNewSubPath(screen(n.front().x, n.front().y));
+        for (int i = 1; i <= 400; ++i) path.lineTo(screen(i / 400.f, curveAt(n, i / 400.f)));
+        g.setColour(red); g.strokePath(path, PathStrokeType(2.5f));
+        for (auto& p : n) g.fillEllipse(Rectangle<float>(11, 11).withCentre(screen(p.x, p.y)));
+    }
+};
 
 struct Editor : AudioProcessorEditor, Timer {
-    struct Section { const char* title; int first, count, row, col; };
-    const Section secs[9] = { {"OSC A",aPos,5,0,0},{"OSC B",bPos,5,0,5},{"SUB / NOISE",sub,2,1,0},{"FILTER",fType,4,1,2},
-        {"LFO",lRate,3,1,6},{"AMP ENV",eA,4,2,0},{"MOD ENV (FILTER)",mA,4,2,5},{"FX",drive,5,3,0},{"OUTPUT",gain,1,3,9} };
-    Crimson& proc; LookAndFeel_V4 look; Slider knobs[NUM]; Label labels[NUM];
-    std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> att[NUM];
-    MidiKeyboardComponent kb;
-    Editor(Crimson& c) : AudioProcessorEditor(c), proc(c), kb(c.keys, MidiKeyboardComponent::horizontalKeyboard) {
-        look.setColour(Slider::rotarySliderFillColourId, red);
-        look.setColour(Slider::rotarySliderOutlineColourId, Colour(0xfff3d3d7));
-        look.setColour(Slider::thumbColourId, ink);
-        look.setColour(Slider::textBoxTextColourId, ink);
-        look.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-        look.setColour(Label::textColourId, ink);
+    struct Panel { String title; Rectangle<int> area; int first, count; };
+    Crimson& proc; Flat look; std::vector<Panel> panels;
+    OwnedArray<Slider> knobs; OwnedArray<ComboBox> boxes; OwnedArray<Label> labels;
+    OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa;
+    OwnedArray<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
+    TextButton load[2], draw[4]; CurveEditor curve; std::unique_ptr<FileChooser> chooser; MidiKeyboardComponent kb;
+
+    Editor(Crimson& c) : AudioProcessorEditor(c), proc(c), curve(c), kb(c.keys, MidiKeyboardComponent::horizontalKeyboard) {
         setLookAndFeel(&look);
-        for (int i = 0; i < NUM; ++i) {
-            knobs[i].setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
-            knobs[i].setTextBoxStyle(Slider::TextBoxBelow, false, 70, 16);
-            att[i] = std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(c.state, defs[i].id, knobs[i]);
-            labels[i].setText(defs[i].name, dontSendNotification); labels[i].setJustificationType(Justification::centred);
-            addAndMakeVisible(knobs[i]); addAndMakeVisible(labels[i]);
+        panels = { {"OSC A",{8,54,372,220},0,8}, {"OSC B",{386,54,372,220},8,8}, {"SUB / NOISE",{764,54,188,220},SUB,2},
+            {"FILTER",{8,280,372,120},FTYPE,4}, {"AMP ENVELOPE",{386,280,280,120},ENV,4}, {"FILTER ENVELOPE",{672,280,280,120},ENV+4,4} };
+        for (int i = 0; i < 4; ++i) panels.push_back({ "LFO " + String(i + 1), { 8 + i * 237, 406, 233, 130 }, LFO + i * 4, 4 });
+        panels.push_back({ "EFFECTS / OUTPUT", { 8, 542, 944, 100 }, DRIVE, 7 });
+        for (auto& pn : panels) {
+            int nb = 0, nk = 0;
+            for (int i = pn.first; i < pn.first + pn.count; ++i) defs()[(size_t) i].choices.isEmpty() ? ++nk : ++nb;
+            int b = 0, k = 0; const auto a = pn.area;
+            for (int i = pn.first; i < pn.first + pn.count; ++i) {
+                const auto& d = defs()[(size_t) i];
+                if (!d.choices.isEmpty()) {
+                    auto* box = boxes.add(new ComboBox()); box->addItemList(d.choices, 1); addAndMakeVisible(box);
+                    ca.add(new AudioProcessorValueTreeState::ComboBoxAttachment(c.state, d.id, *box));
+                    const int w = (a.getWidth() - 12) / nb;
+                    box->setBounds(a.getX() + 6 + b++ * w, a.getY() + 22, w - 4, 22);
+                } else {
+                    auto* s = knobs.add(new Slider(Slider::RotaryHorizontalVerticalDrag, Slider::TextBoxBelow));
+                    s->setTextBoxStyle(Slider::TextBoxBelow, false, 56, 14); addAndMakeVisible(s);
+                    sa.add(new AudioProcessorValueTreeState::SliderAttachment(c.state, d.id, *s));
+                    auto* lab = labels.add(new Label({}, d.name)); lab->setJustificationType(Justification::centred);
+                    lab->setFont(12.f); addAndMakeVisible(lab);
+                    const int w = a.getWidth() / nk, x = a.getX() + k++ * w, y = a.getBottom() - 76;
+                    lab->setBounds(x, y, w, 12); s->setBounds(x, y + 12, w, 62);
+                }
+            }
+        }
+        for (int o = 0; o < 2; ++o) {
+            load[o].setButtonText("Load WAV"); addAndMakeVisible(load[o]);
+            load[o].setBounds(o * 378 + 286, 57, 88, 17);
+            load[o].onClick = [this, o] {
+                chooser = std::make_unique<FileChooser>("Choose a wavetable", File(), "*.wav;*.aif;*.aiff");
+                chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, o](const FileChooser& fc) {
+                    if (proc.loadTable(o, fc.getResult()))
+                        proc.state.getParameter(o ? "bTab" : "aTab")->setValueNotifyingHost(1.f);
+                });
+            };
         }
         kb.setColour(MidiKeyboardComponent::keyDownOverlayColourId, red);
-        addAndMakeVisible(kb); setSize(820, 718); startTimerHz(30);
+        addAndMakeVisible(kb); kb.setBounds(8, 650, 944, 60);
+        for (int i = 0; i < 4; ++i) {
+            draw[i].setButtonText("Draw"); addAndMakeVisible(draw[i]);
+            draw[i].setBounds(8 + i * 237 + 171, 409, 56, 17);
+            draw[i].onClick = [this, i] {
+                auto* p = proc.state.getParameter("l" + String(i + 1) + "Shape");
+                p->setValueNotifyingHost(1.f);
+                curve.open(i);
+            };
+        }
+        addChildComponent(curve); curve.setBounds(80, 90, 800, 520);
+        setSize(960, 716); startTimerHz(30);
     }
     ~Editor() override { setLookAndFeel(nullptr); }
-    void timerCallback() override { repaint(0, 50, getWidth(), 100); }
+    void timerCallback() override { repaint(0, 100, 764, 96); }
     void paint(Graphics& g) override {
-        g.fillAll(white);
+        g.fillAll(paper);
         g.setColour(red); g.fillRect(0, 0, getWidth(), 46);
-        g.setColour(white); g.setFont(26.f); g.drawText("CRIMSON", 16, 0, 300, 46, Justification::centredLeft);
+        g.setColour(white); g.setFont(24.f); g.drawText("CRIMSON", 16, 0, 300, 46, Justification::centredLeft);
+        g.setFont(13.f);
+        for (auto& pn : panels) {
+            g.setColour(white); g.fillRoundedRectangle(pn.area.toFloat(), 8);
+            g.setColour(red); g.drawText(pn.title, pn.area.getX() + 10, pn.area.getY() + 3, 200, 17, Justification::centredLeft);
+        }
         for (int o = 0; o < 2; ++o) {
-            Rectangle<float> r(10.f + o * 400, 54, 400, 92);
-            g.setColour(red); g.fillRoundedRectangle(r.reduced(4, 0), 6);
-            Path path; const float pos = proc.p[o ? bPos : aPos]->load();
-            for (int x = 0; x <= 360; ++x) {
-                const float y = r.getCentreY() - tables().get(pos, 3, x / 361.f) * 34;
-                if (x == 0) path.startNewSubPath(r.getX() + 20, y); else path.lineTo(r.getX() + 20 + x, y);
+            const float x0 = 14.f + o * 378, mid = 150;
+            g.setColour(paper); g.fillRoundedRectangle(x0, 102, 360, 94, 6);
+            const Table& t = proc.s.table(o); Path path;
+            for (int x = 0; x <= 340; ++x) {
+                const float ph = Voice::warp((int) proc.s.v(o * 8 + 1), proc.s.v(o * 8 + 3), x / 341.f);
+                const float y = mid - t.get(proc.s.v(o * 8 + 2), 2, ph) * 40;
+                if (x == 0) path.startNewSubPath(x0 + 10, y); else path.lineTo(x0 + 10 + x, y);
             }
-            g.setColour(white); g.strokePath(path, PathStrokeType(2.5f));
+            g.setColour(red); g.strokePath(path, PathStrokeType(2));
         }
-        g.setFont(13.f); g.setColour(red);
-        for (auto& s : secs) {
-            const int x = 10 + s.col * 80, y = 152 + s.row * 122;
-            g.drawText(s.title, x + 8, y, s.count * 80, 18, Justification::centredLeft);
-            g.drawRoundedRectangle((float) x + 2, (float) y + 18, s.count * 80.f - 4, 100, 6, 1.2f);
-        }
-    }
-    void resized() override {
-        for (auto& s : secs) for (int k = 0; k < s.count; ++k) {
-            const int i = s.first + k, x = 10 + (s.col + k) * 80, y = 152 + s.row * 122;
-            labels[i].setBounds(x, y + 20, 80, 16); knobs[i].setBounds(x + 4, y + 36, 72, 80);
-        }
-        kb.setBounds(10, 646, 800, 66);
     }
 };
 AudioProcessorEditor* Crimson::createEditor() { return new Editor(*this); }
