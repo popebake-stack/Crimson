@@ -834,7 +834,8 @@ struct Editor : Component, Timer, DragAndDropContainer {
         initButton.onClick = [this] {
             if (initButton.getButtonText() == "Init") {
                 initButton.setButtonText("Sure?");
-                Timer::callAfterDelay(2500, [safe = Component::SafePointer<Editor>(this)] { if (safe != nullptr) safe->initButton.setButtonText("Init"); });
+                Component::SafePointer<Editor> safe(this);
+                Timer::callAfterDelay(2500, [safe] { if (safe != nullptr) safe->initButton.setButtonText("Init"); });
                 return;
             }
             initButton.setButtonText("Init");
