@@ -14,7 +14,7 @@ static const std::vector<Def>& defs() {
         auto c = [&](String id, String n, StringArray items, int def) { d.push_back({ id, n, 0, float(items.size() - 1), float(def), 0, items, true }); };
         for (int o = 0; o < 2; ++o) {
             String x = o ? "b" : "a";
-            c(x+"Tab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "Saw Stack", "Square Sync", "Sine Sync", "Saw Sync", "FM Soft", "FM Bright", "FM Metal", "Phase Bend", "Wavefold", "Soft Clip", "Bit Crush", "Stair Steps", "Formant", "Vowel Sweep", "Organ", "Hollow", "Octaves", "Fifths", "Triangle Fold", "Half Sine", "Digital", "Comb", "User WAV" }, o);
+            c(x+"Tab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "Saw Stack", "Square Sync", "Sine Sync", "Saw Sync", "FM Soft", "FM Bright", "FM Metal", "Phase Bend", "Wavefold", "Soft Clip", "Bit Crush", "Stair Steps", "Formant", "Vowel Sweep", "Organ", "Hollow", "Octaves", "Fifths", "Triangle Fold", "Half Sine", "Digital", "Comb", "User WAV", "Aurora", "Glass Choir", "Velvet Saw", "Cathedral", "Solar Wind", "Crystal Bloom", "Deep Ocean", "Silk Road", "Nebula", "Golden Hour", "Star Vowels", "Prism", "Harmonic Ladder", "Warm Tape", "Moonlight", "Cello Drift", "Brass Bloom", "Electric Keys", "Bell Tower", "Fifth Dimension", "Octave Garden", "Shimmer Pad", "Liquid Reed", "Infinite Rise", "Frozen Strings", "Phase Garden", "Ember", "Jade Flute", "Sunrise Organ", "Supernova" }, o);
             c(x+"Warp", "Warp", { "Warp Off", "Bend", "Sync", "Mirror", "PWM", "Quantize", "FM Other", "Ring Other" }, 0);
             k(x+"Pos", "Position", 0, 1, .66f); k(x+"WAmt", "Warp", 0, 1, 0); k(x+"Semi", "Semi", -24, 24, o ? -12.f : 0.f, 0, true);
             k(x+"Uni", "Unison", 1, 16, o ? 1.f : 3.f, 0, true); k(x+"Det", "Detune", 0, 1, .2f); k(x+"Lvl", "Level", 0, 1, o ? 0.f : .8f);
@@ -46,7 +46,7 @@ static const std::vector<Def>& defs() {
         k("flange", "Mix", 0, 1, 0); k("sLvl", "Level", 0, 1, 0); k("sSemi", "Tune", -24, 24, 0, 0, true);
         for (String x : { "g", "h" }) { k(x+"A", "Attack", .001f, 8, .2f, .5f); k(x+"D", "Decay", .001f, 8, .5f, .5f);
             k(x+"S", "Sustain", 0, 1, .5f); k(x+"R", "Release", .001f, 8, .4f, .5f); }
-        c("cTab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "Saw Stack", "Square Sync", "Sine Sync", "Saw Sync", "FM Soft", "FM Bright", "FM Metal", "Phase Bend", "Wavefold", "Soft Clip", "Bit Crush", "Stair Steps", "Formant", "Vowel Sweep", "Organ", "Hollow", "Octaves", "Fifths", "Triangle Fold", "Half Sine", "Digital", "Comb", "User WAV" }, 2); c("cWarp", "Warp", { "Warp Off", "Bend", "Sync", "Mirror", "PWM", "Quantize", "FM Other", "Ring Other" }, 0);
+        c("cTab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "Saw Stack", "Square Sync", "Sine Sync", "Saw Sync", "FM Soft", "FM Bright", "FM Metal", "Phase Bend", "Wavefold", "Soft Clip", "Bit Crush", "Stair Steps", "Formant", "Vowel Sweep", "Organ", "Hollow", "Octaves", "Fifths", "Triangle Fold", "Half Sine", "Digital", "Comb", "User WAV", "Aurora", "Glass Choir", "Velvet Saw", "Cathedral", "Solar Wind", "Crystal Bloom", "Deep Ocean", "Silk Road", "Nebula", "Golden Hour", "Star Vowels", "Prism", "Harmonic Ladder", "Warm Tape", "Moonlight", "Cello Drift", "Brass Bloom", "Electric Keys", "Bell Tower", "Fifth Dimension", "Octave Garden", "Shimmer Pad", "Liquid Reed", "Infinite Rise", "Frozen Strings", "Phase Garden", "Ember", "Jade Flute", "Sunrise Organ", "Supernova" }, 2); c("cWarp", "Warp", { "Warp Off", "Bend", "Sync", "Mirror", "PWM", "Quantize", "FM Other", "Ring Other" }, 0);
         k("cPos", "Position", 0, 1, .3f); k("cWAmt", "Warp", 0, 1, 0); k("cSemi", "Semi", -24, 24, 0, 0, true);
         k("cUni", "Unison", 1, 16, 1, 0, true); k("cDet", "Detune", 0, 1, .2f); k("cLvl", "Level", 0, 1, 0);
         k("f2Res", "Reso", 0, 1, .15f); c("f3Type", "Filter 3", { "Low 12", "Band 12", "High 12", "Low 24", "Notch", "High 24", "Band 24", "Low 48", "Peak", "All Pass", "Comb +", "Comb -", "Formant", "Draw" }, 2); k("f3Cut", "Cutoff 3", 20, 20000, 500, 1000); k("f3Res", "Reso", 0, 1, .15f);
@@ -60,7 +60,7 @@ static const std::vector<Def>& defs() {
         k("vSize", "Size", 0, 1, .7f); k("vDamp", "Damping", 0, 1, .5f); k("vWidth", "Width", 0, 1, 1);
         k("cRatio", "Ratio", 1, 20, 4, 5); k("cAtk", "Attack", .1f, 200, 5, 20); k("cRel", "Release", 5, 1000, 100, 150);
         k("eqLo", "Low dB", -18, 18, 0); k("eqHi", "High dB", -18, 18, 0); k("sWidth", "Width", 0, 2, 1);
-        c("dTab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "Saw Stack", "Square Sync", "Sine Sync", "Saw Sync", "FM Soft", "FM Bright", "FM Metal", "Phase Bend", "Wavefold", "Soft Clip", "Bit Crush", "Stair Steps", "Formant", "Vowel Sweep", "Organ", "Hollow", "Octaves", "Fifths", "Triangle Fold", "Half Sine", "Digital", "Comb", "User WAV" }, 2);
+        c("dTab", "Table", { "Basic Shapes", "Pulse Width", "Harmonics", "Saw Stack", "Square Sync", "Sine Sync", "Saw Sync", "FM Soft", "FM Bright", "FM Metal", "Phase Bend", "Wavefold", "Soft Clip", "Bit Crush", "Stair Steps", "Formant", "Vowel Sweep", "Organ", "Hollow", "Octaves", "Fifths", "Triangle Fold", "Half Sine", "Digital", "Comb", "User WAV", "Aurora", "Glass Choir", "Velvet Saw", "Cathedral", "Solar Wind", "Crystal Bloom", "Deep Ocean", "Silk Road", "Nebula", "Golden Hour", "Star Vowels", "Prism", "Harmonic Ladder", "Warm Tape", "Moonlight", "Cello Drift", "Brass Bloom", "Electric Keys", "Bell Tower", "Fifth Dimension", "Octave Garden", "Shimmer Pad", "Liquid Reed", "Infinite Rise", "Frozen Strings", "Phase Garden", "Ember", "Jade Flute", "Sunrise Organ", "Supernova" }, 2);
         c("dSpec", "Spectral", { "Stretch", "Shift", "Smear", "Low Pass", "High Pass", "Odd / Even", "Formant", "Disperse", "Random Amps", "Comb", "Gate", "Reverse", "Vocode" }, 0);
         k("dPos", "Position", 0, 1, .5f); k("dAmt", "Amount", 0, 1, .3f); k("dSemi", "Semi", -24, 24, 0, 0, true);
         k("dUni", "Unison", 1, 16, 1, 0, true); k("dDet", "Detune", 0, 1, .2f); k("dLvl", "Level", 0, 1, 0);
@@ -149,9 +149,63 @@ static float wave(int w, int f, float p) {
         default: for (int k = 1; k <= 24; ++k) y += std::cos(tau * k * (.05f + a * .2f)) * S(p * k) / k; return y;
     }
 }
+// complex tables: strength of harmonic h at position a
+static float harmonic(int w, int h, float a) {
+    const float pi = MathConstants<float>::pi, n = (float) h, oct = std::log2(n), one = h == 1 ? 1.f : 0.f;
+    auto P = [n](float p) { return std::pow(n, -p); };
+    auto bell = [oct](float c, float wd) { const float d = (oct - c) / wd; return std::exp(-d * d); };
+    auto sq = [](float x) { return x * x; };
+    auto rank = [h](std::initializer_list<int> l) { int k = 0; for (int x : l) { if (x == h) return k; ++k; } return -1; };
+    switch (w) {
+        case 0: return P(1.2f) * (.15f + 2 * bell(a * 5, .7f)) + one * .4f;
+        case 1: return P(1) * (bell(1 + a * 2, .5f) + 1.4f * bell(3 + a, .35f)) + one * .6f;
+        case 2: return P(2.4f - a * 1.4f);
+        case 3: { const int k = rank({ 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 }); return k < 0 ? 0.f : P(.7f) * jlimit(0.f, 1.f, a * 9 - k + 1); }
+        case 4: return P(1) * (.5f + .5f * std::cos(n * (.3f + a * 2.2f))) + one * .3f;
+        case 5: return h % 2 ? P(.8f) * (.2f + 2 * bell(1 + a * 4, .6f)) + one * .4f : 0.f;
+        case 6: return P(1.6f) * (1 + a * 4 * sq(std::sin(n * .9f + a * 6)));
+        case 7: return P(1.1f) * std::abs(std::sin(n * (.25f + a * .9f))) + one * .3f;
+        case 8: return P(.9f) * (.25f + .75f * sq(std::sin(n * 1.7f + a * pi * 2)));
+        case 9: return P(1.6f - a * .6f) * (h % 2 ? 1.f : a);
+        case 10: return P(.5f) * (bell(1.5f + 1.2f * std::sin(a * pi), .4f) + .8f * bell(3.4f + a * 1.4f, .25f)) + one * .5f;
+        case 11: return P(1) * (.5f + .5f * std::cos(2 * pi * (a - h % 3 / 3.f))) + one * .35f;
+        case 12: return P(.4f) * std::exp(-sq((n - 1 - a * 15) / 2.5f)) + one * .7f;
+        case 13: return P(1.1f) / (1 + std::pow(n / (2 + a * 40), 4.f));
+        case 14: return P(1.3f) * (.55f + .45f * std::cos(oct * 2 * pi * a * 1.5f));
+        case 15: return P(1) * (.35f + bell(1.6f + .4f * std::sin(2 * pi * a), .3f) + 1.2f * bell(3 + .5f * std::cos(2 * pi * a), .35f));
+        case 16: return P(.7f) * std::exp(-n / (1.2f + a * a * 22));
+        case 17: return h == 1 ? 1 : h == 2 ? .15f + .5f * a : h == 3 ? .3f * (1 - a) : h == 4 ? .5f * a : h == 7 ? .3f * std::sin(pi * a) : h == 14 ? .22f * a : 0.f;
+        case 18: { const int k = rank({ 1, 2, 3, 5, 8, 13, 21, 34 }); return k < 0 ? 0.f : P(.45f) * sq(std::cos(a * 1.5f - k * .4f)) + one * .4f; }
+        case 19: return P(1) * (h % 3 == 0 ? .15f + 1.3f * a : 1 - a * .75f);
+        case 20: return (h & (h - 1)) == 0 ? P(.5f) : P(1.1f) * a * (.4f + .6f * sq(std::sin(n + a * 4)));
+        case 21: return P(1) * (h < 4 ? 1.f : a * (.5f + .5f * std::sin(n * 2.4f + a * 9)) * 1.6f);
+        case 22: return P(.9f) * (h % 2 ? 1.f : .15f + .85f * a) * (.3f + 1.8f * bell(1.5f + 2.5f * a, .5f));
+        case 23: return P(.6f) * std::pow(.5f + .5f * std::cos(2 * pi * (oct - a)), 3.f) * (h < 48 ? 1.f : .3f) + one * .3f;
+        case 24: return P(1.1f) * (.55f + .45f * std::sin(n * n * .37f + a * 2 * pi));
+        case 25: return P(1) * std::sqrt(std::abs(std::cos(n * a * .8f)));
+        case 26: return P(1.8f - a) * (1 + .8f * std::cos(n * pi * a));
+        case 27: return h == 1 ? 1 : h == 2 ? .08f + a * .6f : h == 3 ? .25f * (1 - a) + .1f : P(2.2f) * a * 1.5f;
+        case 28: { const int k = rank({ 1, 2, 3, 4, 5, 6, 8, 10, 12, 16 }); return k < 0 ? 0.f : std::exp(-sq((k - a * 8) / 2.6f)) * P(.25f) + one * .5f; }
+        default: return P(1.2f - a * .5f) * (.35f + .65f * sq(std::sin(n * .5f + a * 5))) * (1 + 2 * bell(a * 5, .5f));
+    }
+}
+static std::shared_ptr<const Table> complexTable(int w) {
+    static const std::vector<float> sine = [] { std::vector<float> v((size_t) Table::N); for (int i = 0; i < Table::N; ++i) v[(size_t) i] = std::sin(MathConstants<float>::twoPi * i / Table::N); return v; }();
+    const int frames = 16, N = Table::N; std::vector<float> raw((size_t) (frames * N));
+    for (int f = 0; f < frames; ++f) {
+        float amp[97] {}, power = 1.0e-6f;
+        for (int h = 1; h <= 96; ++h) { amp[h] = harmonic(w, h, f / float(frames - 1)); power += amp[h] * amp[h]; }
+        for (int h = 1; h <= 96; ++h) {
+            const float g = amp[h] / std::sqrt(power); if (std::abs(g) < .0005f) continue;
+            for (int i = 0; i < N; ++i) raw[(size_t) (f * N + i)] += g * sine[(size_t) ((i * h + (h * h - 1) * (5 + w)) & (N - 1))];
+        }
+    }
+    return std::make_shared<const Table>(raw);
+}
 static std::shared_ptr<const Table> builtIn(int which) {
     static const auto all = [] {
-        std::array<std::shared_ptr<const Table>, 25> t;
+        std::array<std::shared_ptr<const Table>, 55> t;
+        for (int w = 0; w < 30; ++w) t[(size_t) (25 + w)] = complexTable(w);
         for (int w = 0; w < 25; ++w) {
             const int frames = w == 0 ? 4 : 8;
             std::vector<float> r((size_t) frames * Table::N);
@@ -161,7 +215,7 @@ static std::shared_ptr<const Table> builtIn(int which) {
         }
         return t;
     }();
-    return all[(size_t) jlimit(0, 24, which)];
+    return all[(size_t) jlimit(0, 54, which > 25 ? which - 1 : jmin(which, 24))];
 }
 
 struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table> user[4]; std::vector<Table> spec = std::vector<Table>(4, Table(std::vector<float>(2 * Table::N, 0.f)));
@@ -658,16 +712,19 @@ struct Crimson : AudioProcessor {
         { const ScopedLock lock(getCallbackLock()); s.sample = b; s.sampleSr = in->sampleRate; }
         state.state.setProperty("sample", file.getFullPathName(), nullptr);
     }
-    bool loadTable(int o, const File& file) {
+    static File library() { auto f = File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("Crimson").getChildFile("Wavetables"); f.createDirectory(); return f; }
+    static std::shared_ptr<const Table> readTable(const File& file) {
         AudioFormatManager fm; fm.registerBasicFormats();
         std::unique_ptr<AudioFormatReader> in(fm.createReaderFor(file));
-        if (in == nullptr || in->lengthInSamples < 2) return false;
+        if (in == nullptr || in->lengthInSamples < 2) return nullptr;
         const int len = (int) jmin<int64>(in->lengthInSamples, 256 * Table::N);
         AudioBuffer<float> b(1, len); in->read(&b, 0, len, 0, true, false);
         std::vector<float> raw((size_t) jmax(1, len / Table::N) * Table::N);
-        for (size_t i = 0; i < raw.size(); ++i)
-            raw[i] = b.getSample(0, len >= Table::N ? (int) i : (int) (i * (size_t) len / Table::N));
-        auto t = std::make_shared<const Table>(raw);
+        for (size_t i = 0; i < raw.size(); ++i) raw[i] = b.getSample(0, len >= Table::N ? (int) i : (int) (i * (size_t) len / Table::N));
+        return std::make_shared<const Table>(raw);
+    }
+    bool loadTable(int o, const File& file) {
+        auto t = readTable(file); if (t == nullptr) return false;
         { const ScopedLock lock(getCallbackLock()); s.user[o] = t; }
         state.state.setProperty(slot("user", o), file.getFullPathName(), nullptr);
         state.state.removeProperty(slot("edit", o), nullptr);
@@ -933,6 +990,7 @@ static void stack(Graphics& g, const Table& t, Rectangle<float> r, int layers) {
 struct Overlay : Component {
     Crimson& proc; int osc = 0; TextButton close { "Close" };
     Overlay(Crimson& c) : proc(c) { addAndMakeVisible(close); close.onClick = [this] { setVisible(false); }; }
+    void pick(int i) { param()->setValueNotifyingHost(param()->convertTo0to1((float) i)); }
     void show(int o) { osc = o; setVisible(true); toFront(false); repaint(); }
     RangedAudioParameter* param() const { return proc.s.param[(size_t) oscBase(osc)]; }
     void frame(Graphics& g, const String& title) {
@@ -943,35 +1001,79 @@ struct Overlay : Component {
     }
 };
 struct Browser : Overlay {
-    TextButton load { "Load WAV" }, edit { "Edit table" }; int hover = -1; std::function<void(int)> onEdit; std::unique_ptr<FileChooser> chooser;
+    struct Item { String name; int index; File file; };
+    TextButton importer { "Import" }, edit { "Edit table" }, folder { "Open folder" }, tab[3]; int bank = 0, hover = -1, scroll = 0;
+    std::vector<Item> items; std::map<String, std::shared_ptr<const Table>> cache;
+    std::function<void(int)> onEdit; std::unique_ptr<FileChooser> chooser;
     Browser(Crimson& c) : Overlay(c) {
-        addAndMakeVisible(load); addAndMakeVisible(edit);
+        const char* titles[3] = { "Simple Shapes", "Complex Tables", "User" };
+        for (int i = 0; i < 3; ++i) { tab[i].setButtonText(titles[i]); addAndMakeVisible(tab[i]); tab[i].onClick = [this, i] { setBank(i); }; }
+        addAndMakeVisible(edit); addChildComponent(importer); addChildComponent(folder);
         edit.onClick = [this] { setVisible(false); onEdit(osc); };
-        load.onClick = [this] {
-            chooser = std::make_unique<FileChooser>("Choose a wavetable", File(), "*.wav;*.aif;*.aiff");
-            chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this](const FileChooser& fc) {
-                if (proc.loadTable(osc, fc.getResult())) { param()->setValueNotifyingHost(1.f); repaint(); } });
+        folder.onClick = [] { Crimson::library().revealToUser(); };
+        importer.onClick = [this] {
+            chooser = std::make_unique<FileChooser>("Import wavetables", File(), "*.wav;*.aif;*.aiff");
+            chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems, [this](const FileChooser& fc) {
+                for (auto& f : fc.getResults()) {
+                    const File to = Crimson::library().getChildFile(f.getFileName());
+                    if (f != to && Crimson::readTable(f) != nullptr) { f.copyFileTo(to); cache.erase(to.getFullPathName()); }
+                }
+                setBank(2);
+            });
         };
     }
-    void resized() override { close.setBounds(getWidth() - 86, 15, 66, 24); load.setBounds(getWidth() - 184, 15, 90, 24); edit.setBounds(getWidth() - 282, 15, 90, 24); }
-    Rectangle<int> cell(int i) const { return { 18 + i / 13 * 186, 54 + i % 13 * 41, 180, 37 }; }
-    int current() const { return (int) proc.s.v(oscBase(osc)); }
-    void mouseMove(const MouseEvent& e) override { hover = -1; for (int i = 0; i < 26; ++i) if (cell(i).contains(e.getPosition())) hover = i; repaint(); }
-    void mouseExit(const MouseEvent&) override { hover = -1; repaint(); }
-    void mouseUp(const MouseEvent& e) override { for (int i = 0; i < 26; ++i) if (cell(i).contains(e.getPosition())) param()->setValueNotifyingHost(i / 25.f); repaint(); }
-    void mouseDoubleClick(const MouseEvent&) override { if (hover >= 0) setVisible(false); }
-    void paint(Graphics& g) override {
-        frame(g, "Wavetables: "); const auto& names = defs()[0].choices; g.setFont(13.f);
-        for (int i = 0; i < 26; ++i) {
-            const auto r = cell(i).toFloat(); const bool on = i == current();
-            g.setColour(on ? red.withAlpha(.35f) : i == hover ? white.withAlpha(.09f) : white.withAlpha(.03f)); g.fillRoundedRectangle(r, 6);
-            stack(g, proc.s.table(osc, i), r.withWidth(44).reduced(6, 4), 1);
-            g.setColour(on || i == hover ? white : grey); g.drawText(names[i], r.withTrimmedLeft(52), Justification::centredLeft);
+    void open(int o) { osc = o; const int c = current(); setBank(c == 25 ? 2 : c > 25 ? 1 : 0); show(o); }
+    void setBank(int b) {
+        bank = b; hover = -1; scroll = 0; items.clear(); const auto& names = defs()[0].choices;
+        if (b == 0) for (int i = 0; i < 25; ++i) items.push_back({ names[i], i, {} });
+        if (b == 1) for (int i = 26; i < 56; ++i) items.push_back({ names[i], i, {} });
+        if (b == 2) {
+            if (proc.state.state.hasProperty(Crimson::slot("edit", osc))) items.push_back({ "Drawn table", 25, {} });
+            auto files = Crimson::library().findChildFiles(File::findFiles, false, "*.wav;*.aif;*.aiff"); files.sort();
+            for (auto& f : files) items.push_back({ f.getFileNameWithoutExtension(), 25, f });
         }
-        const int show = hover >= 0 ? hover : current(); const Rectangle<float> r(410, 54, (float) getWidth() - 430, 529);
-        g.setColour(paper); g.fillRoundedRectangle(r, 8);
-        stack(g, proc.s.table(osc, show), r.reduced(24, 60), 16);
-        g.setColour(white); g.setFont(20.f); g.drawText(names[show], r.reduced(20, 14), Justification::topLeft);
+        importer.setVisible(b == 2); folder.setVisible(b == 2);
+        for (int i = 0; i < 3; ++i) { tab[i].setColour(TextButton::buttonColourId, i == b ? red : paper); tab[i].setColour(TextButton::textColourOffId, i == b ? white : grey); }
+        repaint();
+    }
+    const Table* tableFor(const Item& it) {
+        if (it.file == File()) return &proc.s.table(osc, it.index);
+        auto& t = cache[it.file.getFullPathName()]; if (t == nullptr) t = Crimson::readTable(it.file);
+        return t.get();
+    }
+    void resized() override {
+        close.setBounds(getWidth() - 86, 15, 66, 24); edit.setBounds(getWidth() - 184, 15, 90, 24);
+        for (int i = 0; i < 3; ++i) tab[i].setBounds(18 + i * 126, 52, 120, 26);
+        importer.setBounds(getWidth() - 282, 15, 90, 24); folder.setBounds(getWidth() - 380, 15, 90, 24);
+    }
+    Rectangle<int> cell(int i) const { const int k = i - scroll * 2; return { 18 + k % 2 * 188, 90 + k / 2 * 33, 182, 30 }; }
+    bool visible(int i) const { return i >= scroll * 2 && i < scroll * 2 + 30; }
+    int current() const { return (int) proc.s.v(oscBase(osc)); }
+    bool isCurrent(const Item& it) const { return it.index == current() && (it.file == File() || proc.state.state.getProperty(Crimson::slot("user", osc)).toString() == it.file.getFullPathName()); }
+    int hit(juce::Point<int> p) const { for (int i = 0; i < (int) items.size(); ++i) if (visible(i) && cell(i).contains(p)) return i; return -1; }
+    void mouseMove(const MouseEvent& e) override { const int h = hit(e.getPosition()); if (h != hover) { hover = h; repaint(); } }
+    void mouseWheelMove(const MouseEvent&, const MouseWheelDetails& w) override { scroll = jlimit(0, jmax(0, ((int) items.size() + 1) / 2 - 15), scroll + (w.deltaY < 0 ? 1 : -1)); repaint(); }
+    void mouseUp(const MouseEvent& e) override {
+        const int i = hit(e.getPosition()); if (i < 0) return;
+        const Item it = items[(size_t) i]; if (it.file == File() || proc.loadTable(osc, it.file)) pick(it.index);
+        repaint();
+    }
+    void mouseDoubleClick(const MouseEvent& e) override { if (hit(e.getPosition()) >= 0) setVisible(false); }
+    void paint(Graphics& g) override {
+        frame(g, "Wavetables: "); int show = hover;
+        for (int i = 0; i < (int) items.size(); ++i) {
+            const auto& it = items[(size_t) i]; const bool on = isCurrent(it); if (on && show < 0) show = i;
+            if (! visible(i)) continue;
+            const auto r = cell(i).toFloat();
+            g.setColour(on ? red.withAlpha(.35f) : i == hover ? white.withAlpha(.09f) : white.withAlpha(.03f)); g.fillRoundedRectangle(r, 6);
+            if (auto* t = tableFor(it)) stack(g, *t, r.withWidth(42).reduced(6, 3), 1);
+            g.setFont(13.f); g.setColour(on || i == hover ? white : grey); g.drawText(it.name, r.withTrimmedLeft(50), Justification::centredLeft);
+        }
+        const Rectangle<float> r(410, 52, (float) getWidth() - 430, 531); g.setColour(paper); g.fillRoundedRectangle(r, 8);
+        if (items.empty()) { g.setColour(grey); g.setFont(14.f); g.drawText("No tables yet. Click Import to add some.", Rectangle<float>(18, 100, 370, 40), Justification::centred); return; }
+        if (show < 0) show = 0;
+        if (auto* t = tableFor(items[(size_t) show])) stack(g, *t, r.reduced(24, 60), 16);
+        g.setColour(white); g.setFont(20.f); g.drawText(items[(size_t) show].name, r.reduced(20, 14), Justification::topLeft);
         g.setColour(grey); g.setFont(12.f); g.drawText("Click to use, double-click to use and close", r.reduced(20, 14), Justification::bottomLeft);
     }
 };
@@ -984,7 +1086,7 @@ struct WaveEditor : Overlay {
     }
     float& at(int f, int i) { return d[(size_t) (f * 256 + (i & 255))]; }
     void open(int o) { const Table& t = proc.s.table(o); for (int f = 0; f < 8; ++f) for (int i = 0; i < 256; ++i) at(f, i) = t.get(f / 7.f, 3, i / 256.f); fr = 0; show(o); }
-    void commit() { proc.setEdited(osc, d); param()->setValueNotifyingHost(1.f); repaint(); }
+    void commit() { proc.setEdited(osc, d); pick(25); repaint(); }
     void run(int i) {
         if (i == 0) { harm = ! harm; tool[0].setButtonText(harm ? "Draw wave" : "Harmonics"); repaint(); return; }
         if (i == 1) { std::vector<float> c(256); for (int k = 0; k < 256; ++k) c[(size_t) k] = (at(fr, k + 255) + 2 * at(fr, k) + at(fr, k + 1)) * .25f; for (int k = 0; k < 256; ++k) at(fr, k) = c[(size_t) k]; }
@@ -1200,7 +1302,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     ca.add(new AudioProcessorValueTreeState::ComboBoxAttachment(c.state, d.id, *box));
                     auto refresh = [this, box, i] { box->setColour(ComboBox::outlineColourId, proc.s.src[i] > 0 ? red : pale); box->repaint(); };
                     refresh(); refreshers.push_back(refresh);
-                    for (int o = 0; o < 4; ++o) if (i == oscBase(o)) box->open = [this, o] { browser.show(o); };
+                    for (int o = 0; o < 4; ++o) if (i == oscBase(o)) box->open = [this, o] { browser.open(o); };
                     box->menu = [this, box, refresh, i] { routeMenu(*box, refresh, i); };
                     box->drop = [this, refresh, i](int l) { proc.setRoute(i, l, .5f); refresh(); };
                     const int cols = pn.page < 0 ? 2 : nb, w = (a.getWidth() - 16) / cols;
@@ -1245,7 +1347,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                 chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, o](const FileChooser& fc) {
                     if (fc.getResult() == File()) return;
                     proc.loadClip(o, fc.getResult());
-                    if (proc.s.kind(o) == 1) proc.s.param[(size_t) oscBase(o)]->setValueNotifyingHost(1.f);
+                    if (proc.s.kind(o) == 1) { auto* q = proc.s.param[(size_t) oscBase(o)]; q->setValueNotifyingHost(q->convertTo0to1(25.f)); }
                 });
             };
         }
@@ -1655,4 +1757,4 @@ struct MainView : AudioProcessorEditor {
     }
 };
 AudioProcessorEditor* Crimson::createEditor() { return new MainView(*this); }
-AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Crimson(); }
+AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Crimson(); }    
