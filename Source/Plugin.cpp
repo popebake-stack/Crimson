@@ -255,9 +255,11 @@ struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table>
         auto* q = param[(size_t) i];
         float m = lv[r - 1];
         if (flip[i].load()) m = nativeBipolar(r) ? (m + (r <= 4 ? v(LFO + (r - 1) * 4 + 3) : 1.f)) * .5f : m * 2 - 1;
-        return q->convertFrom0to1(jlimit(0.f, 1.f, q->convertTo0to1(v(i)) + m * depth[i].load()));
+        return settle(q->convertFrom0to1(jlimit(0.f, 1.f, q->convertTo0to1(v(i)) + m * depth[i].load())));
     }
-    float v(int i) const { return p[(size_t) i]->load(); }
+    // dropdown values can arrive as 0.99999, so settle them on the whole number
+    static float settle(float x) { const float r = std::round(x); return std::abs(x - r) < .001f ? r : x; }
+    float v(int i) const { return settle(p[(size_t) i]->load()); }
     const Table& table(int o, int t = -1) const { if (t < 0) t = (int) v(oscBase(o)); if (t == 25) return user[o] ? *user[o] : *builtIn(0); return *builtIn(t); }
 };
 
@@ -544,7 +546,7 @@ struct Diffuser {
     void size(double samples) { buf.assign((size_t) jmax(1.0, samples), 0.f); p = 0; }
     float run(float x, float g) { const float z = buf[p], y = z - g * x; buf[p] = x + g * y; if (++p >= buf.size()) p = 0; return y; }
 };
-struct Line {
+struct DelayRing {
     std::vector<float> buf; int w = 0;
     void size(int n) { buf.assign((size_t) n, 0.f); w = 0; }
     void push(float x) { buf[(size_t) w] = x; if (++w >= (int) buf.size()) w = 0; }
@@ -556,7 +558,7 @@ struct Line {
 // spring tank: a feedback loop through a long chain of stretched all-passes, which delays
 // high frequencies more than low ones and gives the chirping "boing" of a real spring
 struct Spring {
-    static constexpr int stages = 72; float z[stages][16] {}; int k = 5, q = 0; Line line; float lp1 = 0, lp2 = 0, dc = 0;
+    static constexpr int stages = 72; float z[stages][16] {}; int k = 5, q = 0; DelayRing line; float lp1 = 0, lp2 = 0, dc = 0;
     void prepare(double sr) { k = jlimit(2, 16, roundToInt(sr / 8600)); line.size(int(sr * .15)); for (auto& r : z) for (auto& x : r) x = 0; lp1 = lp2 = dc = 0; q = 0; }
     float run(float in, float back, float fb, float hc) {
         const float tail = line.read(back); float x = in - fb * tail;
@@ -567,7 +569,7 @@ struct Spring {
     }
 };
 struct Verb {
-    double sr = 44100; Line line[8], shift; Diffuser diff[2][4]; Spring spring[4]; float damp[8] {}, clock = 0, head = 0;
+    double sr = 44100; DelayRing line[8], shift; Diffuser diff[2][4]; Spring spring[4]; float damp[8] {}, clock = 0, head = 0;
     void prepare(double rate) {
         sr = rate; for (auto& l : line) l.size(int(sr * .3)); shift.size(int(sr * .2)); for (auto& x : spring) x.prepare(sr);
         const double ms[4] = { 2.3, 4.1, 6.7, 9.7 };
@@ -1743,7 +1745,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     s->drop = [this, refresh, i](int l) { proc.setRoute(i, l, .5f); proc.setPolarity(i, false); refresh(); };
                     const int w = (a.getWidth() - 8) / nk, x = a.getX() + 4 + k++ * w;
                     const bool big = pn.page >= 2;
-                    const int y = big ? a.getCentreY() - (a.getHeight() < 300 ? 50 : 70) : pn.first == SUB ? a.getCentreY() - 40 : a.getBottom() - 74;
+                    const int y = big ? a.getCentreY() - (a.getHeight() < 300 ? 50 : 70) : pn.first == SUB ? a.getCentreY() - 40 : a.getBottom() - 78;
                     lab->setBounds(x, y, w, 14); s->setBounds(x, y + 14, w, big ? 124 : 60);
                     if (pn.title.isEmpty()) {
                         lab->setVisible(false); s->setTextBoxStyle(Slider::NoTextBox, false, 0, 0);
@@ -1985,7 +1987,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
     int fcut() const { return filtSel == 0 ? CUT : filtSel == 1 ? F2CUT : F3CUT; }
     int fres() const { return filtSel == 0 ? RES : filtSel == 1 ? F2RES : F3RES; }
     Image spectro { Image::RGB, 120, 40, true }; dsp::FFT fft { 10 };
-    const Rectangle<float> fRect { 22, 356, 356, 70 }, eRect { 406, 334, 532, 90 };
+    const Rectangle<float> fRect { 22, 360, 356, 61 }, eRect { 406, 339, 532, 82 };
     void timerCallback() override {
         float d[2048] {}; const int at = proc.ringPos;
         for (int i = 0; i < 1024; ++i) d[i] = proc.ring[(at + i) % 1024].load() * (.5f - .5f * std::cos(MathConstants<float>::twoPi * i / 1023.f));
