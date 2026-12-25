@@ -23,8 +23,8 @@ static const std::vector<Def>& defs() {
         c("fType", "Type", { "Low 12", "Band 12", "High 12", "Low 24", "Notch", "High 24", "Band 24", "Low 48", "Peak", "All Pass", "Comb +", "Comb -", "Formant", "Draw" }, 0);
         k("cut", "Cutoff", 20, 20000, 20000, 1000); k("res", "Reso", 0, 1, 0); k("fEnv", "Env > F1", -1, 1, 0);
         for (String x : { "e", "m" }) {
-            k(x+"A", "Attack", .001f, 8, .005f, .5f); k(x+"D", "Decay", .001f, 8, .4f, .5f);
-            k(x+"S", "Sustain", 0, 1, x == "e" ? .8f : .2f); k(x+"R", "Release", .001f, 8, .25f, .5f);
+            k(x+"A", "Attack", .001f, 8, x == "e" ? .001f : .005f, .5f); k(x+"D", "Decay", .001f, 8, .4f, .5f);
+            k(x+"S", "Sustain", 0, 1, x == "e" ? 1.f : .2f); k(x+"R", "Release", .001f, 8, x == "e" ? .001f : .25f, .5f); // the volume envelope starts as a plain on/off block
         }
         for (int i = 1; i <= 4; ++i) {
             String x = "l" + String(i);
@@ -1356,7 +1356,7 @@ struct Flat : LookAndFeel_V4 {
         setColour(ComboBox::backgroundColourId, paper); setColour(ComboBox::textColourId, ink);
         setColour(ComboBox::outlineColourId, pale); setColour(ComboBox::arrowColourId, red);
         setColour(PopupMenu::backgroundColourId, card); setColour(PopupMenu::textColourId, ink);
-        setColour(PopupMenu::highlightedBackgroundColourId, red); setColour(PopupMenu::highlightedTextColourId, onRed);
+        setColour(PopupMenu::headerTextColourId, cyan); setColour(PopupMenu::highlightedBackgroundColourId, red); setColour(PopupMenu::highlightedTextColourId, onRed);
         setColour(TooltipWindow::backgroundColourId, Colour(0xffffffff)); setColour(TooltipWindow::textColourId, ink); setColour(TooltipWindow::outlineColourId, red.withAlpha(.5f));
         setColour(TextButton::buttonColourId, paper); setColour(TextButton::textColourOffId, ink);
     }
@@ -2186,6 +2186,10 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     ca.add(new AudioProcessorValueTreeState::ComboBoxAttachment(c.state, d.id, *box));
                     auto refresh = [this, box, i] { box->setColour(ComboBox::outlineColourId, proc.s.src[i] > 0 ? red : pale); box->repaint(); };
                     refresh(); refreshers.push_back(refresh);
+                    if (! groupsFor(i).empty()) box->open = [this, box, i] {
+                        auto* q = proc.s.param[(size_t) i]; Component::SafePointer<Component> safe(box);
+                        groupedMenu(i).showMenuAsync(PopupMenu::Options().withTargetComponent(box).withMinimumWidth(150), [safe, q](int id) { if (safe != nullptr && id > 0) q->setValueNotifyingHost(q->convertTo0to1((float) (id - 1))); });
+                    };
                     for (int o = 0; o < 4; ++o) if (i == oscBase(o)) box->open = [this, o] { browser.open(o); };
                     box->menu = [this, box, refresh, i] { routeMenu(*box, refresh, i); };
                     box->drop = [this, refresh, i](int l) { proc.setRoute(i, l, .5f); proc.setPolarity(i, false); refresh(); };
@@ -2382,6 +2386,17 @@ struct Editor : Component, Timer, DragAndDropContainer {
         if (r <= 4) return (full ? "LFO " : "L") + String(r);
         if (r <= 8) return (full ? "Macro " : "M") + String(r - 4);
         return StringArray { "Envelope 2", "Velocity", "Key", "Random", "Envelope 3", "Envelope 4" }[r - 9];
+    }
+    struct Group { const char* title; std::vector<int> items; };
+    static std::vector<Group> groupsFor(int i) {
+        if (i == FTYPE || i == F2TYPE || i == F3TYPE) return { { "Low pass", { 0, 3, 7 } }, { "High pass", { 2, 5 } }, { "Band", { 1, 6, 8, 4 } }, { "Comb", { 10, 11 } }, { "Special", { 9, 12, 13 } } };
+        if (i >= SYNC && i < SYNC + 4) return { { "", { 0 } }, { "Tempo", { 9, 8, 1, 2, 3, 4, 7, 5, 6 } } };
+        return {};
+    }
+    PopupMenu groupedMenu(int i) const {
+        PopupMenu m; const auto& names = defs()[(size_t) i].choices; const int now = (int) proc.s.v(i);
+        for (auto& gr : groupsFor(i)) { if (*gr.title != 0) m.addSectionHeader(gr.title); for (int k : gr.items) m.addItem(k + 1, names[k], true, k == now); }
+        return m;
     }
     String knobName(int i) const {
         for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4 && proc.s.v(TMODE + o) > .5f) return proc.s.v(TMODE + o) > 1.5f ? "Ratio" : "Harm";
