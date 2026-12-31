@@ -4,7 +4,14 @@
 using namespace juce;
 
 // parameter indices: two oscillators of 8, then the rest
-enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, PHASER, COMP, FDRIVE, GLIDE, MACRO, AMODE=MACRO+4, ARATE, AOCT, AGATE, SYNC, LMODE=SYNC+4, ASYNC=LMODE+4, F2TYPE, F2CUT, DTYPE, FLANGE, SLVL, SSEMI, E3, OC=E3+8, F2RES=OC+8, F3TYPE, F3CUT, F3RES, F1OUT, F2OUT, RA, RB, RC, RSUB, RSMP, XMIX, XTONE, CRATE, CDEPTH, CFB, FRATE, FDEPTH, FFB, PRATE, PDEPTH, PFB, PFREQ, DSYNC, DMODE, DDAMP, VSIZE, VDAMP, VWIDTH, CRATIO, CATK, CREL, EQLO, EQHI, SWIDTH, OD, RD=OD+8, TYPE, SPM=TYPE+3, FKEY=SPM+3, FVEL=FKEY+3, SM2=FVEL+3, SA2=SM2+4, SSC=SA2+4, SNO=SSC+4, FINE=SNO+4, TMODE=FINE+4, RDEN=TMODE+4, RSRC=RDEN+4, DLO=RSRC+4, DHI, VTYPE, VLO, VHI, FE2, FE3, XBITS, XDOWN, CTYPE, CWID, FLTYPE, FMAN, PTYPE, KTYPE, KMIX, EQMID, EQMF, POLY, VOICES, CRV, HMIX=CRV+12, HTUNE, HFROM, HRING, HTILT, HKEY, HSCALE, NUM };
+enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, PHASER, COMP, FDRIVE, GLIDE, MACRO, AMODE=MACRO+4, ARATE, AOCT, AGATE, SYNC, LMODE=SYNC+4, ASYNC=LMODE+4, F2TYPE, F2CUT, DTYPE, FLANGE, SLVL, SSEMI, E3, OC=E3+8, F2RES=OC+8, F3TYPE, F3CUT, F3RES, F1OUT, F2OUT, RA, RB, RC, RSUB, RSMP, XMIX, XTONE, CRATE, CDEPTH, CFB, FRATE, FDEPTH, FFB, PRATE, PDEPTH, PFB, PFREQ, DSYNC, DMODE, DDAMP, VSIZE, VDAMP, VWIDTH, CRATIO, CATK, CREL, EQLO, EQHI, SWIDTH, OD, RD=OD+8, TYPE, SPM=TYPE+3, FKEY=SPM+3, FVEL=FKEY+3, SM2=FVEL+3, SA2=SM2+4, SSC=SA2+4, SNO=SSC+4, FINE=SNO+4, TMODE=FINE+4, RDEN=TMODE+4, RSRC=RDEN+4, DLO=RSRC+4, DHI, VTYPE, VLO, VHI, FE2, FE3, XBITS, XDOWN, CTYPE, CWID, FLTYPE, FMAN, PTYPE, KTYPE, KMIX, EQMID, EQMF, POLY, VOICES, CRV, HMIX=CRV+12, HTUNE, HFROM, HRING, HTILT, HKEY, HSCALE, LFO5, SYNC5=LFO5+8, MODE5=SYNC5+2, NUM=MODE5+2 };
+// sources are numbered 1-4 LFOs, 5-8 macros, 9 envelope 2, 10 velocity, 11 key, 12 random, 13-14 envelopes 3 and 4, 15-16 LFOs 5 and 6
+static constexpr int LFOS = 6, SRCS = 16, SLOTS = 4, ROUTES = NUM * SLOTS; // every control has four slots; slot s of control i is route i + s * NUM
+static constexpr int lfoP(int i) { return i < 4 ? LFO + i * 4 : LFO5 + (i - 4) * 4; }
+static constexpr int syncP(int i) { return i < 4 ? SYNC + i : SYNC5 + i - 4; }
+static constexpr int modeP(int i) { return i < 4 ? LMODE + i : MODE5 + i - 4; }
+static constexpr int lfoSource(int i) { return i < 4 ? i + 1 : i + 11; }
+static constexpr int lfoOf(int source) { return source >= 1 && source <= 4 ? source - 1 : source >= 15 && source <= 16 ? source - 11 : -1; } // -1 when it isn't an LFO
 static int oscBase(int o) { return o < 2 ? o * 8 : o == 2 ? OC : OD; }
 struct Def { String id, name; float lo, hi, def, mid; StringArray choices; bool whole; };
 
@@ -95,6 +102,14 @@ static const std::vector<Def>& defs() {
         k("hMix", "Mix", 0, 1, 0); k("hTune", "Tune", 0, 1, 1); k("hFrom", "From", 20, 2000, 120, 250); k("hRing", "Ring", 0, 1, .2f); k("hTilt", "Bright", -1, 1, 0);
         c("hKey", "Key", { "Follow", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0);
         c("hScale", "Scale", { "Played notes", "Octaves", "Fifths", "Major chord", "Minor chord", "Sus chord", "Major 7", "Minor 7", "Minor 9", "Major", "Minor", "Harm minor", "Dorian", "Phrygian", "Major penta", "Minor penta" }, 7);
+        for (int i = 5; i <= 6; ++i) {
+            String x = "l" + String(i);
+            c(x+"Shape", "Shape", { "Sine", "Triangle", "Saw", "Square", "Sample & Hold", "Custom", "Chaos: Lorenz", "Chaos: Rossler" }, 0);
+            c(x+"Dest", "Target", { "Off", "A Position", "B Position", "Cutoff", "Pitch", "A Warp", "B Warp", "Volume" }, 0);
+            k(x+"Rate", "Rate", .02f, 30, 2, 2); k(x+"Amt", "Amount", 0, 1, 1);
+        }
+        for (int i = 5; i <= 6; ++i) c("l" + String(i) + "Sync", "Sync", longDiv, 0);
+        for (int i = 5; i <= 6; ++i) c("l" + String(i) + "Mode", "Mode", { "Retrig", "One Shot", "Free" }, 0);
         jassert((int) d.size() == NUM);
         return d;
     }();
@@ -323,8 +338,8 @@ struct Attractor {
     }
     // a settled starting point, different for each LFO but the same every time
     static const Attractor& start(int kind, int lfo) {
-        static const std::array<Attractor, 8> all = [] { std::array<Attractor, 8> a; for (int k = 0; k < 2; ++k) for (int l = 0; l < 4; ++l) { auto& s = a[(size_t) (k * 4 + l)]; s.kind = 6 + k; s.z = k ? 0 : 20; const double dt = k ? .03 : .008; for (int i = 0; i < 4000 + l * 733; ++i) s.step(dt); } return a; }();
-        return all[(size_t) ((kind - 6) * 4 + lfo)];
+        static const std::array<Attractor, 2 * LFOS> all = [] { std::array<Attractor, 2 * LFOS> a; for (int k = 0; k < 2; ++k) for (int l = 0; l < LFOS; ++l) { auto& s = a[(size_t) (k * LFOS + l)]; s.kind = 6 + k; s.z = k ? 0 : 20; const double dt = k ? .03 : .008; for (int i = 0; i < 4000 + l * 733; ++i) s.step(dt); } return a; }();
+        return all[(size_t) ((kind - 6) * LFOS + lfo)];
     }
     void follow(int wanted, int lfo) { if (kind != wanted) *this = start(wanted, lfo); }
     void advance(double loops) { double left = loops * (kind == 7 ? 5.9 : .75); const double most = kind == 7 ? .05 : .01; for (int i = 0; i < 400 && left > 0; ++i) { step(jmin(left, most)); left -= most; } }
@@ -336,63 +351,67 @@ struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table>
     std::shared_ptr<const AudioBuffer<float>> clip[4]; std::shared_ptr<const Table> clipTable[4]; double clipSr[4] {}; float clipRoot[4] {};
     int kind(int o) const { return o == 3 ? 1 : (int) v(TYPE + o); }
     const Table& spectralSource(int o) const { return (int) v(oscBase(o)) == 25 && clipTable[o] ? *clipTable[o] : table(o); }
-    std::atomic<float> curve[4][256];
+    std::atomic<float> curve[LFOS][256];
     std::vector<RangedAudioParameter*> param; float lastNote = 60, bpm = 120;
-    mutable std::atomic<float> visPos[4] {}, visWarp[4] {}, visCut[3] {}, visRes[3] {}, visPh[4] {}, visLfo[4] {}, visEnv[4] {};
+    mutable std::atomic<float> visPos[4] {}, visWarp[4] {}, visCut[3] {}, visRes[3] {}, visPh[LFOS] {}, visLfo[LFOS] {}, visEnv[4] {};
     std::atomic<float> drawn[3][2][BANDS] {}, solved[3][2][BANDS] {}, harm[4][32] {}; std::atomic<int> harmVer[4] {}; const void* newest = nullptr; int noteStamp = 0;
     std::shared_ptr<const AudioBuffer<float>> sample; double sampleSr = 44100;
     float rateHz(int div, float freeHz) const {
         static const float beats[10] = { 1, 4, 2, 1, .5f, .25f, .125f, 1.f / 3, 8, 16 };
         return div <= 0 ? freeHz : bpm / 60.f / beats[jmin(div, 9)];
     }
-    std::atomic<int> src[NUM] {}; std::atomic<float> depth[NUM] {};
-    mutable std::atomic<float> visSrc[14] {}, visFx[14] {};
+    std::atomic<int> src[ROUTES] {}; std::atomic<float> depth[ROUTES] {};
+    mutable std::atomic<float> visSrc[SRCS] {}, visFx[SRCS] {};
     static bool isEffect(int i) { return (i >= DRIVE && i <= COMP) || i == FLANGE || (i >= XMIX && i <= SWIDTH) || (i >= DLO && i <= VHI) || (i >= XBITS && i <= EQMF) || (i >= HMIX && i <= HSCALE); }
-    std::atomic<bool> flip[NUM] {}; Attractor freeChaos[4]; float live[14] {}; // current source values, for everything outside the voices
+    std::atomic<bool> flip[ROUTES] {}; Attractor freeChaos[LFOS]; float live[SRCS] {}; // current source values, for everything outside the voices
     float gv(int i) const { return mv(i, live); }
-    bool noteGain() const { return src[GAIN].load() >= 9; } float freePh[4] {};
-    static bool nativeBipolar(int r) { return r <= 4 || r == 11; }
+    bool noteGain() const { for (int r = GAIN; r < ROUTES; r += NUM) if (src[r].load() >= 9 && src[r].load() <= 14) return true; return false; } float freePh[LFOS] {};
+    bool isRouted(int i) const { for (int r = i; r < ROUTES; r += NUM) if (src[r].load() > 0) return true; return false; }
+    static bool nativeBipolar(int r) { return lfoOf(r) >= 0 || r == 11; }
     bool isBipolar(int i) const { return nativeBipolar(src[i].load()) != flip[i].load(); }
-    float mv(int i, const float* lv) const {
-        const int r = src[i].load(); if (r < 1 || r > 14) return v(i);
-        auto* q = param[(size_t) i];
-        const float m = push(i, r, lv, v(LFO + ((r - 1) & 3) * 4 + 3));
-        return settle(q->convertFrom0to1(jlimit(0.f, 1.f, q->convertTo0to1(v(i)) + m * depth[i].load())));
+    float mv(int i, const float* lv) const { // a setting plus everything that moves it
+        float sum = 0; bool any = false;
+        for (int j = i; j < ROUTES; j += NUM) { const int r = src[j].load(); if (r < 1 || r > SRCS) continue; const int l = lfoOf(r); any = true; sum += push(j, r, lv, l >= 0 ? v(lfoP(l) + 3) : 1.f) * depth[j].load(); }
+        if (! any) return v(i); auto* q = param[(size_t) i];
+        return settle(q->convertFrom0to1(jlimit(0.f, 1.f, q->convertTo0to1(v(i)) + sum)));
     }
     // the audio thread's own copy of every setting, taken once per block
-    float now[NUM] {}, now01[NUM] {}; int nowSrc[NUM] {}; uint32 used = 0; bool ready = false; // used: one bit per modulation source that goes anywhere
+    float now[NUM] {}, now01[NUM] {}; int nowSrc[ROUTES] {}; bool routed[NUM] {}; uint32 used = 0; bool ready = false; // used: one bit per modulation source that goes anywhere
     void refresh() {
         if (! ready) { std::fill(now01, now01 + NUM, -1.f); ready = true; }
         used = 0;
         for (int i = 0; i < NUM; ++i) {
-            const float x = settle(p[(size_t) i]->load(std::memory_order_relaxed)); const int r = src[i].load(std::memory_order_relaxed);
-            nowSrc[i] = r >= 1 && r <= 14 ? r : 0; if (nowSrc[i] > 0) { used |= 1u << r; if (x != now[i] || now01[i] < 0) now01[i] = param[(size_t) i]->convertTo0to1(x); } else now01[i] = -1;
+            const float x = settle(p[(size_t) i]->load(std::memory_order_relaxed)); routed[i] = false;
+            for (int j = i; j < ROUTES; j += NUM) { const int r = src[j].load(std::memory_order_relaxed); nowSrc[j] = r >= 1 && r <= SRCS ? r : 0; if (nowSrc[j] > 0) { used |= 1u << r; routed[i] = true; } }
+            if (routed[i]) { if (x != now[i] || now01[i] < 0) now01[i] = param[(size_t) i]->convertTo0to1(x); } else now01[i] = -1;
             now[i] = x;
         }
-        for (int i = 0; i < 4; ++i) if (now[LFO + i * 4 + 1] > .5f || nowSrc[LFO + i * 4 + 1] > 0) used |= 1u << (i + 1);
+        for (int i = 0; i < LFOS; ++i) if (now[lfoP(i) + 1] > .5f || routed[lfoP(i) + 1]) used |= 1u << lfoSource(i);
     }
     bool isUsed(int source) const { return (used >> source) & 1; }
-    float lfoLevel(int i, int r, const float* lv) const { // an LFO's Amount can itself be modulated; shapes need its true value
-        const int a = LFO + ((r - 1) & 3) * 4 + 3; if (nowSrc[a] == 0 || r > 4 || ! shaped[i].load(std::memory_order_relaxed)) return now[a];
-        return param[(size_t) a]->convertFrom0to1(jlimit(0.f, 1.f, now01[a] + push(a, nowSrc[a], lv, now[LFO + ((nowSrc[a] - 1) & 3) * 4 + 3]) * depth[a].load(std::memory_order_relaxed)));
+    float lfoLevel(int j, int r, const float* lv) const { // an LFO's Amount can itself be modulated; shapes need its true value
+        const int l = lfoOf(r); if (l < 0) return 1; const int a = lfoP(l) + 3; if (! routed[a] || ! shaped[j].load(std::memory_order_relaxed)) return now[a];
+        float sum = 0; for (int k = a; k < ROUTES; k += NUM) if (const int from = nowSrc[k]) { const int m = lfoOf(from); sum += push(k, from, lv, m >= 0 ? now[lfoP(m) + 3] : 1.f) * depth[k].load(std::memory_order_relaxed); }
+        return param[(size_t) a]->convertFrom0to1(jlimit(0.f, 1.f, now01[a] + sum));
     }
     float fast(int i, const float* lv) const {
-        const int r = nowSrc[i]; if (r == 0) return now[i];
-        return settle(param[(size_t) i]->convertFrom0to1(jlimit(0.f, 1.f, now01[i] + push(i, r, lv, lfoLevel(i, r, lv)) * depth[i].load(std::memory_order_relaxed))));
+        if (! routed[i]) return now[i]; float sum = 0;
+        for (int j = i; j < ROUTES; j += NUM) if (const int r = nowSrc[j]) sum += push(j, r, lv, lfoLevel(j, r, lv)) * depth[j].load(std::memory_order_relaxed);
+        return settle(param[(size_t) i]->convertFrom0to1(jlimit(0.f, 1.f, now01[i] + sum)));
     }
     // every connection can carry its own shape, which redraws the source's movement on the way to its target
-    static constexpr int SHAPE = 128; std::atomic<float> shapeOf[NUM][SHAPE + 1] {}; std::atomic<bool> shaped[NUM] {};
+    static constexpr int SHAPE = 128; std::atomic<float> shapeOf[ROUTES][SHAPE + 1] {}; std::atomic<bool> shaped[ROUTES] {};
     float shapeAt(int i, float x) const { const float p = jlimit(0.f, 1.f, x) * SHAPE; const int k = jmin(SHAPE - 1, (int) p); const float a = shapeOf[i][k].load(std::memory_order_relaxed); return a + (p - k) * (shapeOf[i][k + 1].load(std::memory_order_relaxed) - a); }
     // where a source is between its lowest and highest point, from 0 to 1
-    static float place(int r, float m, float lfoAmount) { return ! nativeBipolar(r) ? jlimit(0.f, 1.f, m) : r <= 4 && lfoAmount < 1.0e-4f ? .5f : jlimit(0.f, 1.f, (m / (r <= 4 ? lfoAmount : 1.f) + 1) * .5f); }
+    static float place(int r, float m, float lfoAmount) { return ! nativeBipolar(r) ? jlimit(0.f, 1.f, m) : lfoOf(r) >= 0 && lfoAmount < 1.0e-4f ? .5f : jlimit(0.f, 1.f, (m / (lfoOf(r) >= 0 ? lfoAmount : 1.f) + 1) * .5f); }
     // what a source adds to a setting before the amount is applied
     float push(int i, int r, const float* lv, float lfoAmount) const {
         float m = lv[r - 1];
         if (shaped[i].load(std::memory_order_relaxed)) {
-            const float amount = r <= 4 ? lfoAmount : 1.f, y = shapeAt(i, place(r, m, lfoAmount));
+            const float amount = lfoOf(r) >= 0 ? lfoAmount : 1.f, y = shapeAt(i, place(r, m, lfoAmount));
             return amount * (nativeBipolar(r) != flip[i].load(std::memory_order_relaxed) ? y * 2 - 1 : y);
         }
-        if (flip[i].load(std::memory_order_relaxed)) m = nativeBipolar(r) ? (m + (r <= 4 ? lfoAmount : 1.f)) * .5f : m * 2 - 1;
+        if (flip[i].load(std::memory_order_relaxed)) m = nativeBipolar(r) ? (m + (lfoOf(r) >= 0 ? lfoAmount : 1.f)) * .5f : m * 2 - 1;
         return m;
     }
     // dropdown values can arrive as 0.99999, so settle them on the whole number
@@ -651,7 +670,8 @@ struct SpectralEngine {
 struct Voice : SynthesiserVoice {
     // declicking: controls glide over about 2 ms, and any sudden jump is bridged by a short fading offset
     struct Smooth { const void* table = nullptr; int sig = -1; float lvl = 0, pos = 0, amt = 0, out[2] {}, off[2] {}; } sm[4];
-    Attractor chaos[4]; float volS = 1, lastOut[2] {}, bridge[2] {}, subS = 0, noiseS = 0, sampS = 0; int routeSig = -1; bool snap = true, jump = false;
+    Attractor chaos[LFOS]; Random more; // LFOs 5 and 6 have their own dice
+    float volS = 1, lastOut[2] {}, bridge[2] {}, subS = 0, noiseS = 0, sampS = 0; int routeSig = -1; bool snap = true, jump = false;
     const Shared& s; Env amp, mod; Multi multi[3]; Env e3, e4; double smp = 0, clipPos[4][16] {};
     static float read(const AudioBuffer<float>& b, double p) {
         const int i = (int) p; if (p < 0 || i + 1 >= b.getNumSamples()) return 0;
@@ -674,7 +694,7 @@ struct Voice : SynthesiserVoice {
         g += float(1 / (secs * sr)); if (g >= 1) { g -= 1; p = fresh(); }
         return x * 1.4f;
     } Random rng;
-    float ph[4][16] {}, subPh = 0, lfoPh[4] {}, held[4] {}, last[14] {},  other[4] {}, cur = 60, rnd = 0, envVal = 0, vel = 0, bend = 0; int note = 60;
+    float ph[4][16] {}, subPh = 0, lfoPh[LFOS] {}, held[LFOS] {}, last[SRCS] {},  other[4] {}, cur = 60, rnd = 0, envVal = 0, vel = 0, bend = 0; int note = 60;
     SpectralEngine& engine; SpectralEngine::Note spc[4]; float gainS = 1;
     Voice(const Shared& sh, SpectralEngine& en) : s(sh), engine(en) {}
     bool canPlaySound(SynthesiserSound*) override { return true; }
@@ -683,11 +703,11 @@ struct Voice : SynthesiserVoice {
     void startNote(int n, float velocity, SynthesiserSound*, int wheel) override {
         note = n; vel = velocity; cur = s.gv(GLIDE) > 0 ? s.lastNote : (float) n;
         const_cast<Shared&>(s).lastNote = (float) n; rnd = rng.nextFloat(); envVal = 0; pitchWheelMoved(wheel); subPh = 0;
-        for (int i = 0; i < 4; ++i) {
-            const bool free = (int) s.gv(LMODE + i) == 2; lfoPh[i] = free ? s.freePh[i] : 0.f;
-            const int sh = (int) s.gv(LFO + i * 4); if (sh > 5) chaos[i] = free && s.freeChaos[i].kind == sh ? s.freeChaos[i] : Attractor::start(sh, i);
+        for (int i = 0; i < LFOS; ++i) {
+            const bool free = (int) s.gv(modeP(i)) == 2; lfoPh[i] = free ? s.freePh[i] : 0.f;
+            const int sh = (int) s.gv(lfoP(i)); if (sh > 5) chaos[i] = free && s.freeChaos[i].kind == sh ? s.freeChaos[i] : Attractor::start(sh, i);
         }
-        for (auto& x : held) x = rng.nextFloat() * 2 - 1;
+        for (int i = 0; i < LFOS; ++i) held[i] = (i < 4 ? rng : more).nextFloat() * 2 - 1;
         for (auto& o : ph) for (auto& x : o) x = rng.nextFloat();
         amp.reset(); mod.reset(); for (auto& x : multi) x.reset(); for (auto& x : silent) x = 1 << 20; twin = true;
         snap = jump = true; for (auto& x : sm) x = Smooth(); for (auto& x : spc) x.restart(); const_cast<Shared&>(s).newest = this;
@@ -764,25 +784,25 @@ struct Voice : SynthesiserVoice {
             last[8] = envVal; last[9] = vel; last[10] = (note - 60) / 48.f; last[11] = rnd;
             if (show || s.isUsed(13)) { e3.setParameters({ mv(E3), mv(E3+1), mv(E3+2), mv(E3+3), mv(CRV+6), mv(CRV+7), mv(CRV+8) }); for (int k = 0; k < chunk; ++k) last[12] = e3.getNextSample(); }
             if (show || s.isUsed(14)) { e4.setParameters({ mv(E3+4), mv(E3+5), mv(E3+6), mv(E3+7), mv(CRV+9), mv(CRV+10), mv(CRV+11) }); for (int k = 0; k < chunk; ++k) last[13] = e4.getNextSample(); }
-            if (show) for (int k = 4; k < 14; ++k) put(s.visSrc[k], last[k]);
+            if (show) for (int k = 4; k < 14; ++k) put(s.visSrc[k], last[k]); // LFOs report below
             const float gl = mv(GLIDE);
             cur += (note - cur) * (gl < .001f ? 1.f : 1 - std::exp(-chunk / float(sr * gl * .3)));
-            for (int i = 0; i < 4; ++i) {
-                const int b = LFO + i * 4, mode = (int) mv(LMODE + i);
-                const float move = float(s.rateHz((int) mv(SYNC + i), mv(b+2)) * chunk / sr);
-                if (show || s.isUsed(i + 1)) {
+            for (int i = 0; i < LFOS; ++i) {
+                const int b = lfoP(i), at = lfoSource(i) - 1, mode = (int) mv(modeP(i));
+                const float move = float(s.rateHz((int) mv(syncP(i)), mv(b+2)) * chunk / sr);
+                if (show || s.isUsed(at + 1)) {
                     const int sh = (int) mv(b);
                     if (sh > 5) chaos[i].follow(sh, i);
                     const float val = sh > 5 ? chaos[i].value() : sh == 4 ? held[i] : sh == 5 ? s.curve[i][jlimit(0, 255, int(lfoPh[i] * 256))].load(std::memory_order_relaxed) : shape(sh, lfoPh[i]);
-                    last[i] = val * mv(b+3);
-                    m[(int) mv(b+1)] += last[i];
+                    last[at] = val * mv(b+3);
+                    m[(int) mv(b+1)] += last[at];
                     if (sh > 5 && ! (mode == 1 && lfoPh[i] > .999f)) chaos[i].advance(move);
-                    if (show) { put(s.visLfo[i], val); put(s.visSrc[i], last[i]); }
+                    if (show) { put(s.visLfo[i], val); put(s.visSrc[at], last[at]); }
                 }
                 lfoPh[i] += move;
                 if (mode == 1) lfoPh[i] = jmin(lfoPh[i], .9999f);
                 if (show) put(s.visPh[i], lfoPh[i]);
-                if (lfoPh[i] >= 1) { lfoPh[i] -= std::floor(lfoPh[i]); held[i] = rng.nextFloat() * 2 - 1; }
+                if (lfoPh[i] >= 1) { lfoPh[i] -= std::floor(lfoPh[i]); held[i] = (i < 4 ? rng : more).nextFloat() * 2 - 1; }
             }
             const float pitch = cur + bend + m[4] * 2;
             for (int o = 0; o < 4; ++o) {
@@ -1363,13 +1383,13 @@ struct Crimson : AudioProcessor {
         }
         midi.swapWith(out);
     }
-    AudioBuffer<float> delay; int writePos = 0; float gPh[4] {}, gHeld[4] {}; Random rng; MidiKeyboardState keys;
+    AudioBuffer<float> delay; int writePos = 0; float gPh[LFOS] {}, gHeld[LFOS] {}; Random rng; MidiKeyboardState keys;
     Crimson() : AudioProcessor(BusesProperties().withOutput("Out", AudioChannelSet::stereo(), true)),
                 state(*this, nullptr, "STATE", layout()) {
         for (auto& d : defs()) { s.p.push_back(state.getRawParameterValue(d.id)); s.param.push_back(state.getParameter(d.id)); }
         for (int i = 0; i < 16; ++i) synth.addVoice(new Voice(s, engine));
         synth.addSound(new Sound()); builtIn(0); loadDrawn(); loadHarm();
-        for (int i = 0; i < 4; ++i) bake(i, getCurve(i));
+        for (int i = 0; i < LFOS; ++i) bake(i, getCurve(i));
     }
     // ---- shapes: kept as points from 0 to 1 across and -1 to 1 up, like the LFO curves ----
     std::map<int, std::vector<Node>> shapes;
@@ -1383,23 +1403,31 @@ struct Crimson : AudioProcessor {
     void setShape(int i, const std::vector<Node>& n) {
         const bool plain = n.size() == 2 && std::abs(n[0].c) < .01f && n[0].y < -.999f && n[1].y > .999f;
         if (plain) shapes.erase(i); else shapes[i] = n; bakeShape(i);
-        String text; for (auto& e : shapes) { text << e.first << ":"; for (auto& p : e.second) text << p.x << "," << p.y << "," << p.c << ";"; text << "|"; }
+        String text; for (auto& e : shapes) { text << e.first % NUM; if (e.first >= NUM) text << "@" << e.first / NUM; text << ":"; for (auto& p : e.second) text << p.x << "," << p.y << "," << p.c << ";"; text << "|"; }
         state.state.setProperty("shapes", text, nullptr);
     }
     void loadShapes() {
         shapes.clear(); for (auto& x : s.shaped) x = false;
         for (auto& item : StringArray::fromTokens(state.state.getProperty("shapes").toString(), "|", "")) {
-            const int i = item.getIntValue(); std::vector<Node> n; if (! item.containsChar(':') || i < 0 || i >= NUM) continue;
+            const int slot = item.upToFirstOccurrenceOf(":", false, false).fromFirstOccurrenceOf("@", false, false).getIntValue(), i = item.getIntValue() + jlimit(0, SLOTS - 1, slot) * NUM; std::vector<Node> n; if (! item.containsChar(':') || item.getIntValue() < 0 || item.getIntValue() >= NUM) continue;
             for (auto& point : StringArray::fromTokens(item.fromFirstOccurrenceOf(":", false, false), ";", "")) { auto v = StringArray::fromTokens(point, ",", ""); if (v.size() == 3) n.push_back({ v[0].getFloatValue(), v[1].getFloatValue(), v[2].getFloatValue() }); }
             if (n.size() >= 2) { shapes[i] = n; bakeShape(i); }
         }
     }
+    // connects another source to a control and returns its route, or -1 when all four slots are taken
+    int addRoute(int i, int source, float amount = .5f) {
+        int spare = -1;
+        for (int r = i; r < ROUTES; r += NUM) { if (s.src[r].load() == source) return r; if (spare < 0 && s.src[r].load() == 0) spare = r; }
+        if (spare >= 0) { setRoute(spare, source, amount); setPolarity(spare, false); }
+        return spare;
+    }
+    void clearRoutes(int i) { for (int r = i; r < ROUTES; r += NUM) setRoute(r, 0, 0); }
     void setRoute(int i, int source, float amount) {
         if (source == 0 && shapes.count(i) > 0) setShape(i, straight());
         if (s.src[i].load() != source) s.flip[i] = false;
         s.depth[i] = amount; s.src[i] = source;
         String text;
-        for (int k = 0; k < NUM; ++k) if (s.src[k] > 0) text << k << "," << s.src[k].load() << "," << s.depth[k].load() << "," << (s.flip[k].load() ? 1 : 0) << ";";
+        for (int k = 0; k < ROUTES; ++k) if (s.src[k] > 0) text << k % NUM << "," << s.src[k].load() << "," << s.depth[k].load() << "," << (s.flip[k].load() ? 1 : 0) << "," << k / NUM << ";";
         state.state.setProperty("routes", text, nullptr);
     }
     void setPolarity(int i, bool bipolar) {
@@ -1411,8 +1439,8 @@ struct Crimson : AudioProcessor {
         for (auto& x : s.src) x = 0;
         for (auto& item : StringArray::fromTokens(state.state.getProperty("routes").toString(), ";", "")) {
             auto t = StringArray::fromTokens(item, ",", "");
-            const int k = t[0].getIntValue();
-            if (t.size() >= 3 && k >= 0 && k < NUM) { s.flip[k] = t.size() > 3 && t[3].getIntValue() == 1; s.depth[k] = t[2].getFloatValue(); s.src[k] = t[1].getIntValue(); }
+            if (t.size() < 3 || t[0].getIntValue() < 0 || t[0].getIntValue() >= NUM) continue; const int k = t[0].getIntValue() + jlimit(0, SLOTS - 1, t[4].getIntValue()) * NUM; // older sounds have no slot number, which means the first
+            { s.flip[k] = t.size() > 3 && t[3].getIntValue() == 1; s.depth[k] = t[2].getFloatValue(); s.src[k] = t[1].getIntValue(); }
         }
     }
     std::vector<Node> getCurve(int i) const {
@@ -1524,9 +1552,9 @@ struct Crimson : AudioProcessor {
         auto set = [this](int i, float v) { auto* q = s.param[(size_t) i]; q->setValueNotifyingHost(q->convertTo0to1(v)); };
         set(OSC + 5, 1); set(CUT, 20000); set(RES, 0); set(FENV, 0); set(VERB, 0);
         for (auto& x : s.src) x = 0;
-        for (auto id : { "shapes", "preset", "chain", "routes", "drawn0", "drawn1", "drawn2", "drawnB0", "drawnB1", "drawnB2", "userA", "userB", "userC", "userD", "clipA", "clipB", "clipC", "clipD", "harmA", "harmB", "harmC", "harmD", "editA", "editB", "editC", "editD", "sample", "curve0", "curve1", "curve2", "curve3" })
+        for (auto id : { "shapes", "preset", "chain", "routes", "drawn0", "drawn1", "drawn2", "drawnB0", "drawnB1", "drawnB2", "userA", "userB", "userC", "userD", "clipA", "clipB", "clipC", "clipD", "harmA", "harmB", "harmC", "harmD", "editA", "editB", "editC", "editD", "sample", "curve0", "curve1", "curve2", "curve3", "curve4", "curve5" })
             state.state.removeProperty(id, nullptr);
-        for (int i = 0; i < 4; ++i) bake(i, getCurve(i));
+        for (int i = 0; i < LFOS; ++i) bake(i, getCurve(i));
         loadShapes(); loadChain(); loadHarm(); loadDrawn();
         const ScopedLock lock(getCallbackLock());
         for (auto& t : s.user) t = nullptr;
@@ -1620,30 +1648,30 @@ struct Crimson : AudioProcessor {
             for (int i = 0; i < buf.getNumSamples(); ++i) lv[k == 0 ? 8 : 11 + k] = e.getNextSample();
         }
         for (int k = 0; k < 4; ++k) lv[4 + k] = s.mv(MACRO + k, lv);
-        for (int i = 0; i < 4; ++i) {
-            const int o = LFO + i * 4, sh = (int) s.mv(o, lv);
+        for (int i = 0; i < LFOS; ++i) {
+            const int o = lfoP(i), sh = (int) s.mv(o, lv);
             auto& ch = s.freeChaos[i]; if (sh > 5) ch.follow(sh, i);
             const float val = sh > 5 ? ch.value() : sh == 4 ? gHeld[i] : sh == 5 ? s.curve[i][jlimit(0, 255, int(gPh[i] * 256))].load() : shape(sh, gPh[i]);
-            const float level = s.mv(o + 3, lv), hz = s.rateHz((int) s.mv(SYNC + i, lv), s.mv(o + 2, lv)); lv[i] = val * level;
+            const float level = s.mv(o + 3, lv), hz = s.rateHz((int) s.mv(syncP(i), lv), s.mv(o + 2, lv)); lv[lfoSource(i) - 1] = val * level;
             const float move = float(hz * buf.getNumSamples() / getSampleRate()); if (sh > 5) ch.advance(move); if (! playing) s.visLfo[i] = val;
             gPh[i] += move;
             if (gPh[i] >= 1) { gPh[i] -= std::floor(gPh[i]); gHeld[i] = rng.nextFloat() * 2 - 1; }
             s.freePh[i] = gPh[i];
         }
         auto fx = [&](int i) { return s.fast(i, lv); };
-        for (int k = 0; k < 14; ++k) s.visFx[k] = lv[k];
+        for (int k = 0; k < SRCS; ++k) s.visFx[k] = lv[k];
         if (! playing) {
-            for (int k = 0; k < 14; ++k) s.visSrc[k] = lv[k];
-            float c = 0; for (int i = 0; i < 4; ++i) { if ((int) s.v(LFO + i * 4 + 1) == 3) c += lv[i]; s.visPh[i] = gPh[i]; s.visEnv[i] = 0; }
+            for (int k = 0; k < SRCS; ++k) s.visSrc[k] = lv[k];
+            float c = 0; for (int i = 0; i < LFOS; ++i) { if ((int) s.v(lfoP(i) + 1) == 3) c += lv[lfoSource(i) - 1]; s.visPh[i] = gPh[i]; if (i < 4) s.visEnv[i] = 0; }
             s.visCut[0] = jlimit(20.f, 20000.f, fx(CUT) * std::pow(2.f, c * 4)); s.visRes[0] = fx(RES);
             s.visCut[1] = fx(F2CUT); s.visRes[1] = fx(F2RES); s.visCut[2] = fx(F3CUT); s.visRes[2] = fx(F3RES);
         }
         if (! playing) for (int o = 0; o < 4; ++o) {
             float p = fx(oscBase(o) + 2), w = fx(oscBase(o) + 3);
-            for (int i = 0; i < 4; ++i) {
-                const int dest = (int) s.v(LFO + i * 4 + 1);
-                if (o < 2 && dest == 1 + o) p += lv[i];
-                if (o < 2 && dest == 5 + o) w += lv[i];
+            for (int i = 0; i < LFOS; ++i) {
+                const int dest = (int) s.v(lfoP(i) + 1), at = lfoSource(i) - 1;
+                if (o < 2 && dest == 1 + o) p += lv[at];
+                if (o < 2 && dest == 5 + o) w += lv[at];
             }
             p = jlimit(0.f, 1.f, p); w = jlimit(0.f, 1.f, w); if (s.kind(o) != 1) { s.visPos[o] = p; s.visWarp[o] = w; continue; }
             engine.update(idle[o], o, 0, p, w, fx, getSampleRate(), true); idle[o].age = jmin(idle[o].age + buf.getNumSamples(), 1 << 20);
@@ -1684,7 +1712,7 @@ struct Crimson : AudioProcessor {
         if (! x.hasTagName(state.state.getType().toString())) return;
         state.replaceState(ValueTree::fromXml(x)); clearSoon = true;
         { const ScopedLock lock(getCallbackLock()); s.sample = nullptr; for (int o = 0; o < 4; ++o) { s.clip[o] = nullptr; s.clipTable[o] = nullptr; s.user[o] = nullptr; } } // nothing left over from the last sound
-        for (int i = 0; i < 4; ++i) bake(i, getCurve(i));
+        for (int i = 0; i < LFOS; ++i) bake(i, getCurve(i));
         loadRoutes(); loadDrawn(); loadChain();
         const String smpPath = state.state.getProperty("sample").toString();
         if (smpPath.isNotEmpty()) loadSample(File(smpPath));
@@ -2270,7 +2298,7 @@ struct FilterEditor : Component {
 
 template <class Base> struct Mod : Base, DragAndDropTarget {
     std::function<void()> menu; std::function<void(int)> drop; std::function<void(float)> changeDepth; std::function<void()> open;
-    float depth = 0, startDepth = 0, reach = 0, live = -1; int index = -1; bool hover = false, editing = false, bi = true, ringHover = false;
+    float depth = 0, startDepth = 0, low = 0, high = 0, live = -1; int index = -1; bool hover = false, editing = false, ringHover = false; // depth: the connection the ring edits; low and high: how far all of them reach
     bool onRing(juce::Point<float> p) const {
         if constexpr (std::is_same_v<Base, Slider>) {
             const float w = (float) this->getWidth(), h = (float) this->getHeight() - (this->getTextBoxPosition() == Slider::NoTextBox ? 0.f : 15.f);
@@ -2321,7 +2349,7 @@ template <class Base> struct Mod : Base, DragAndDropTarget {
             const float radius = jmin(w, h) * .5f - 1, pos = (float) this->valueToProportionOfLength(this->getValue());
             const auto rp = this->getRotaryParameters();
             auto angle = [&](float p) { return rp.startAngleRadians + jlimit(0.f, 1.f, p) * (rp.endAngleRadians - rp.startAngleRadians); };
-            const float r0 = bi ? pos - std::abs(reach) : jmin(pos, pos + reach), r1 = bi ? pos + std::abs(reach) : jmax(pos, pos + reach);
+            const float r0 = pos + low, r1 = pos + high;
             const PathStrokeType stroke(ringHover || editing ? 4.f : 2.4f, PathStrokeType::curved, PathStrokeType::rounded);
             Path arc; arc.addCentredArc(w * .5f, h * .5f, radius, radius, 0, angle(r0), angle(r1), true);
             g.setColour(cyan.withAlpha(.32f)); g.strokePath(arc, stroke);
@@ -2336,15 +2364,15 @@ template <class Base> struct Mod : Base, DragAndDropTarget {
 struct DragHandle : TextButton {
     int lfo = 1;
     DragHandle() { setMouseCursor(MouseCursor::DraggingHandCursor); }
-    void mouseDrag(const MouseEvent&) override {
+    void mouseDrag(const MouseEvent& e) override {
         auto* c = DragAndDropContainer::findParentDragContainerFor(this);
-        if (c == nullptr || c->isDragAndDropActive()) return;
+        if (c == nullptr || c->isDragAndDropActive() || e.getDistanceFromDragStart() < 4) return;
         Image tag(Image::ARGB, 68, 26, true);
         {
             Graphics g(tag);
             g.setColour(red); g.fillRoundedRectangle(0, 0, 68, 26, 13);
             g.setColour(onRed); g.setFont(13.f);
-            const String name = lfo <= 4 ? "LFO " + String(lfo) : lfo <= 8 ? "Macro " + String(lfo - 4) : "Env " + String(lfo == 9 ? 2 : lfo - 10);
+            const String name = lfoOf(lfo) >= 0 ? "LFO " + String(lfoOf(lfo) + 1) : lfo <= 8 ? "Macro " + String(lfo - 4) : "Env " + String(lfo == 9 ? 2 : lfo - 10);
             g.drawText(name, 0, 0, 68, 26, Justification::centred);
         }
         c->startDragging("lfo" + String(lfo), this, ScaledImage(tag), false);
@@ -2422,6 +2450,7 @@ struct SpectralEditor : Overlay {
         for (int i = 0; i < 5; ++i) { const String t = tag(ids[i]); g.setColour(t.isEmpty() ? grey : cyan); g.drawText(names[i] + t, knob[i].getX() - 6, 328, 96, 15, Justification::centred); }
     }
 };
+static const std::array<int, SRCS>& sourceOrder() { static const std::array<int, SRCS> a { 1, 2, 3, 4, 15, 16, 9, 13, 14, 5, 6, 7, 8, 10, 11, 12 }; return a; } // the order menus list them in
 struct Matrix : Component {
     Crimson& proc; std::function<String(int)> name; std::function<String(int, bool)> source; std::function<void()> changed;
     TextButton lines, addNew { "+ Add connection" }; void nameLines() { const char* n[3] = { "Lines: always", "Lines: on hover", "Lines: off" }; lines.setButtonText(n[jlimit(0, 2, proc.uiLines)]); }
@@ -2441,31 +2470,36 @@ struct Matrix : Component {
     }
     void chooseShape(int row, int id) { if (id == 100) { drawShape(row); return; } proc.setShape(row, presets()[(size_t) id - 1].n); changed(); repaint(); }
     Matrix(Crimson& c) : proc(c) { addAndMakeVisible(addNew); addNew.setBounds(778, 10, 142, 22); addAndMakeVisible(lines); lines.setBounds(646, 10, 124, 22); nameLines(); lines.onClick = [this] { proc.uiLines = (jmax(0, proc.uiLines) + 1) % 3; nameLines(); }; lines.setTooltip("Show the lines between sources and the knobs they move"); addNew.onClick = [this] { addMenu(); }; }
-    // a row is a parameter with a route, or -1 to -4 for an LFO's Target dropdown
+    // a row is a route, or -1 to -6 for an LFO's Target dropdown
     std::vector<int> rows() const {
-        std::vector<int> r; for (int l = 0; l < 4; ++l) if (proc.s.v(LFO + l * 4 + 1) > .5f) r.push_back(-1 - l);
-        for (int i = 0; i < NUM; ++i) if (proc.s.src[i].load() > 0) r.push_back(i); return r;
+        std::vector<int> r; for (int l = 0; l < LFOS; ++l) if (proc.s.v(lfoP(l) + 1) > .5f) r.push_back(-1 - l);
+        for (int i = 0; i < NUM; ++i) for (int j = i; j < ROUTES; j += NUM) if (proc.s.src[j].load() > 0) r.push_back(j); return r;
     }
     void setParam(int i, float v) { auto* q = proc.s.param[(size_t) i]; q->setValueNotifyingHost(q->convertTo0to1(v)); }
-    float amount(int row) const { return row < 0 ? proc.s.v(LFO + (-1 - row) * 4 + 3) : proc.s.depth[row].load(); }
+    float amount(int row) const { return row < 0 ? proc.s.v(lfoP(-1 - row) + 3) : proc.s.depth[row].load(); }
     void setAmount(int row, float v) {
-        if (row < 0) setParam(LFO + (-1 - row) * 4 + 3, jmax(0.f, v)); else proc.setRoute(row, proc.s.src[row].load(), std::abs(v) < .01f ? .01f : v);
+        if (row < 0) setParam(lfoP(-1 - row) + 3, jmax(0.f, v)); else proc.setRoute(row, proc.s.src[row].load(), std::abs(v) < .01f ? .01f : v);
         changed();
     }
     int64 seenRows = 0, seenLive = 0;
     int tick() { // 0 nothing moved, 1 only the meters, 2 everything
         const auto r = rows(); const auto m = getMouseXYRelative(); int64 k = scroll * 31 + (m.y >= 70 && m.x >= 0 && m.x < getWidth() ? (m.y - 70) / 30 + 1 : 0) * 7 + (m.x > 890 ? 1 : m.x > 232 && m.x < 304 ? 2 : 0), l = 0;
-        for (int x : r) { const int src = x < 0 ? -x : proc.s.src[x].load(); k = k * 1000003 + x * 64 + src + (x >= 0 ? (proc.s.flip[x] ? 32 : 0) + (proc.s.shaped[x] ? 4096 : 0) : (int64) proc.s.v(LFO + (-1 - x) * 4 + 1) * 8192); k = k * 31 + roundToInt(amount(x) * 1000); l = l * 257 + roundToInt(proc.s.visSrc[src - 1].load() * 70); }
+        for (int x : r) { const int src = x < 0 ? lfoSource(-1 - x) : proc.s.src[x].load(); k = k * 1000003 + x * 64 + src + (x >= 0 ? (proc.s.flip[x] ? 32 : 0) + (proc.s.shaped[x] ? 4096 : 0) : (int64) proc.s.v(lfoP(-1 - x) + 1) * 8192); k = k * 31 + roundToInt(amount(x) * 1000); l = l * 257 + roundToInt(proc.s.visSrc[src - 1].load() * 70); }
         const int what = k != seenRows ? 2 : l != seenLive ? 1 : 0; seenRows = k; seenLive = l; return what;
+    }
+    bool has(int i, int source) const { for (int r = i % NUM; r < ROUTES; r += NUM) if (proc.s.src[r].load() == source) return true; return false; }
+    int freeSource(int i) const { // the first LFO not on this control yet, or 0 when its slots are full
+        int taken = 0; for (int r = i; r < ROUTES; r += NUM) taken += proc.s.src[r].load() > 0; if (taken == SLOTS) return 0;
+        for (int l = 0; l < LFOS; ++l) if (! has(i, lfoSource(l))) return lfoSource(l); return 0;
     }
     void addMenu() {
         PopupMenu m; std::map<String, PopupMenu> groups;
-        for (int i = 0; i < NUM; ++i) if (proc.s.src[i].load() == 0) { const String n = name(i); if (n.isNotEmpty()) groups[n.upToFirstOccurrenceOf(": ", false, false)].addItem(i + 1, n.fromFirstOccurrenceOf(": ", false, false)); }
+        for (int i = 0; i < NUM; ++i) if (freeSource(i) > 0) { const String n = name(i); if (n.isNotEmpty()) groups[n.upToFirstOccurrenceOf(": ", false, false)].addItem(i + 1, n.fromFirstOccurrenceOf(": ", false, false)); }
         for (auto& g : groups) m.addSubMenu(g.first, g.second);
-        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&addNew), [safe = Component::SafePointer<Matrix>(this)](int id) { if (safe != nullptr && id > 0) { safe->proc.setRoute(id - 1, 1, .5f); safe->proc.setPolarity(id - 1, false); safe->changed(); } });
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&addNew), [safe = Component::SafePointer<Matrix>(this)](int id) { if (safe != nullptr && id > 0) { safe->proc.addRoute(id - 1, safe->freeSource(id - 1)); safe->changed(); } });
     }
     void sourceMenu(int row) {
-        PopupMenu m; for (int k = 1; k <= 14; ++k) m.addItem(k, source(k, true), true, k == proc.s.src[row].load());
+        PopupMenu m; for (int k : sourceOrder()) { const bool mine = k == proc.s.src[row].load(); m.addItem(k, source(k, true), mine || ! has(row, k), mine); }
         m.showMenuAsync(PopupMenu::Options(), [safe = Component::SafePointer<Matrix>(this), row](int id) { if (safe != nullptr && id > 0) { safe->proc.setRoute(row, id, safe->proc.s.depth[row].load()); safe->changed(); } });
     }
     void mouseDown(const MouseEvent& e) override {
@@ -2478,7 +2512,7 @@ struct Matrix : Component {
             changed();
         }
         else if (e.x > 416 && e.x < 660) { dragRow = k; dragFrom = amount(row); }
-        else if (e.x > 890) { if (row < 0) setParam(LFO + (-1 - row) * 4 + 1, 0); else proc.setRoute(row, 0, 0); changed(); }
+        else if (e.x > 890) { if (row < 0) setParam(lfoP(-1 - row) + 1, 0); else proc.setRoute(row, 0, 0); changed(); }
         repaint();
     }
     void mouseUp(const MouseEvent& e) override { if (shapeRow >= 0 && ! e.mouseWasDraggedSinceMouseDown()) shapeMenu(shapeRow); shapeRow = -1; }
@@ -2497,7 +2531,7 @@ struct Matrix : Component {
         if (r.empty()) { g.setFont(14.f); g.drawText("No connections yet. Drag an LFO, envelope or macro onto a knob, or add one here.", 0, 200, getWidth(), 30, Justification::centred); }
         scroll = jlimit(0, jmax(0, (int) r.size() - 12), scroll); g.setFont(13.f);
         for (int k = scroll; k < jmin((int) r.size(), scroll + 12); ++k) {
-            const int row = r[(size_t) k], y = 70 + (k - scroll) * 30, src = row < 0 ? -row : proc.s.src[row].load(); const bool over = mouse.y >= y && mouse.y < y + 30 && mouse.x >= 0 && mouse.x < getWidth();
+            const int row = r[(size_t) k], y = 70 + (k - scroll) * 30, src = row < 0 ? lfoSource(-1 - row) : proc.s.src[row].load(); const bool over = mouse.y >= y && mouse.y < y + 30 && mouse.x >= 0 && mouse.x < getWidth();
             g.setColour(white.withAlpha(over ? .08f : k % 2 ? .035f : .015f)); g.fillRoundedRectangle(12, (float) y + 1, (float) getWidth() - 24, 28, 6);
             g.setColour(cyan); g.drawText(source(src, true), 20, y, 128, 30, Justification::centredLeft);
             const float live = jlimit(-1.f, 1.f, proc.s.visSrc[src - 1].load()); g.setColour(pale); g.fillRoundedRectangle(150, y + 13.f, 70, 4, 2);
@@ -2507,7 +2541,7 @@ struct Matrix : Component {
                 const bool has = proc.s.shaped[row].load(); auto h = [&](float x) { return has ? proc.s.shapeAt(row, x) : x; }; Path p;
                 for (int i = 0; i <= 52; ++i) { const float yy = box.getBottom() - 3 - h(i / 52.f) * 16; if (i == 0) p.startNewSubPath(box.getX() + 4, yy); else p.lineTo(box.getX() + 4 + i, yy); }
                 g.setColour(has ? red : grey.withAlpha(.6f)); g.strokePath(p, PathStrokeType(1.6f)); if (hot) { g.setColour(red); g.drawRoundedRectangle(box, 4, 1); }
-                const float at = Shared::place(src, live, src <= 4 ? proc.s.v(LFO + (src - 1) * 4 + 3) : 1.f); g.setColour(white); g.fillEllipse(box.getX() + 2 + at * 52, box.getBottom() - 5 - h(at) * 16, 4, 4);
+                const float at = Shared::place(src, live, lfoOf(src) >= 0 ? proc.s.v(lfoP(lfoOf(src)) + 3) : 1.f); g.setColour(white); g.fillEllipse(box.getX() + 2 + at * 52, box.getBottom() - 5 - h(at) * 16, 4, 4);
             }
             else { g.setColour(grey.withAlpha(.6f)); g.drawText("-", box, Justification::centred); }
             const float amt = amount(row); const bool bi = row < 0 || proc.s.isBipolar(row);
@@ -2515,7 +2549,7 @@ struct Matrix : Component {
             g.setColour(paper); g.fillRoundedRectangle(420, y + 9.f, 190, 12, 6); g.setColour(red);
             g.fillRoundedRectangle(amt < 0 ? 515 + amt * 95 : 515, y + 9.f, jmax(2.f, std::abs(amt) * 95), 12, 5); g.setColour(white); g.fillRect(514, y + 7, 1, 16);
             g.drawText(String(roundToInt(amt * 100)) + "%", 614, y, 46, 30, Justification::centredRight);
-            g.drawText(row < 0 ? "Target: " + defs()[(size_t) (LFO + 1)].choices[(int) proc.s.v(LFO + (-1 - row) * 4 + 1)] : name(row), 674, y, 212, 30, Justification::centredLeft);
+            g.drawText(row < 0 ? "Target: " + defs()[(size_t) (LFO + 1)].choices[(int) proc.s.v(lfoP(-1 - row) + 1)] : name(row), 674, y, 212, 30, Justification::centredLeft);
             g.setColour(over && mouse.x > 890 ? white : grey); g.drawText("x", 896, y, 20, 28, Justification::centred);
         }
     }
@@ -2537,8 +2571,8 @@ struct Manual : Component {
         { "Oscillators", "A, B and C sit on the SYNTH tab. Turn up Level to hear one. The dropdown beside its name picks the type:\nWavetable: click the table name to browse, or Edit to draw your own. Position moves through the table and Warp changes its shape.\nWarps marked Other use another oscillator, even one with Level at zero: A listens to B, and B and C listen to A. Other 2 makes A and B listen to C, and C listen to B.\nSpectral: reshapes the harmonics of a table or sample. Click the display for the full editor. Its knobs can be modulated too: drag an LFO up onto them.\nSample: plays a sample across the keys. Granular: plays it as many tiny overlapping pieces.\nSemi tunes in semitones and Fine in cents. Right-click Semi for Harmonics and Ratio tuning.\nUnison stacks copies and Detune spreads them. The last dropdown chooses which filter it goes to." },
         { "Wavetable banks", "Simple Shapes holds the basics, Complex Tables holds evolving harmonic sounds, Gritty Tables holds growls, screeches and dirty basses, and User holds your own.\nHover to preview, click to use, double-click to use and close. Import adds WAV or AIFF files.\nIn User, click Open folder and put folders of tables inside. Each one shows up as its own bank." },
         { "Filters", "F1, F2 and F3 switch between the three filters. Drag on the graph to set cutoff and resonance.\nPick Draw to make your own filter. Draw two shapes, A and B, and the Reso knob (now called A to B) morphs between them. Put an LFO on it to animate the filter. Reset puts cutoff and resonance back.\nOn comb filters, Reset becomes Tune, which matches the comb to the notes you play.\nKey makes the cutoff follow the notes you play. Velocity makes it follow how hard you play.\nEnv > F1, F2 and F3 set how far envelope 2 moves each filter. F1 can feed F2 or F3, and F2 can feed F3." },
-        { "Envelopes and LFOs", "Envelope 1 shapes the volume and 2 shapes the filters. 3 and 4 are free to assign. Drag the points to shape them.\nEvery note has its own envelopes. On effects, which all notes share, they start with the first key and run until every key is up. Gain is the exception: it follows each note.\nTo curve an envelope or LFO, hold a line on its graph and drag up or down. Double-click a line to straighten it.\nEach LFO has a shape, a target, tempo sync and a mode. Draw opens the curve editor.\nRetrig restarts with each note, One Shot runs once, and Free keeps running between notes.\nThe Chaos shapes wander without ever repeating. Lorenz flips between two sides, and Rossler circles with sudden kicks.\nIn the curve editor, double-click to add or remove a point and drag a line to bend it." },
-        { "Modulation", "Drag a DRAG button, or M1 to M4 for macros, onto any knob or dropdown.\nDrag the outer ring of the knob to set the amount. Up or right is positive, down or left is negative. Hold Shift for fine control.\nRight-click for bipolar (both ways), unipolar up, unipolar down, a different source, or to remove it.\nThe bright dot on the ring shows where the control is right now. Each control takes one source.\nThin lines join each source to what it moves, with light running along them while it moves. Point at a knob or source to pick out its lines. Change or hide them with the Lines button on the MATRIX page." },
+        { "Envelopes and LFOs", "Envelope 1 shapes the volume and 2 shapes the filters. 3 and 4 are free to assign. Drag the points to shape them.\nEvery note has its own envelopes. On effects, which all notes share, they start with the first key and run until every key is up. Gain is the exception: it follows each note.\nTo curve an envelope or LFO, hold a line on its graph and drag up or down. Double-click a line to straighten it.\nThere are six LFOs, two on each card. Click a tab to see one, or drag the tab straight onto a control.\nEach LFO has a shape, a target, tempo sync and a mode. Draw opens the curve editor.\nRetrig restarts with each note, One Shot runs once, and Free keeps running between notes.\nThe Chaos shapes wander without ever repeating. Lorenz flips between two sides, and Rossler circles with sudden kicks.\nIn the curve editor, double-click to add or remove a point and drag a line to bend it." },
+        { "Modulation", "Drag a DRAG button, or M1 to M4 for macros, onto any knob or dropdown.\nDrag the outer ring of the knob to set the amount. Up or right is positive, down or left is negative. Hold Shift for fine control.\nRight-click for bipolar (both ways), unipolar up, unipolar down, or to remove it.\nThe bright dot on the ring shows where the control is right now. Each control takes up to four sources at once, such as an LFO and an envelope, and their movements add together. Just drag another one on. Right-click to change or remove each one, or to choose which one the ring sets.\nThin lines join each source to what it moves. Point at a knob or source to pick out its lines. Change or hide them with the Lines button on the MATRIX page." },
         { "Matrix", "Lists every connection. Click the source to change it, click the direction to switch it, drag the bar to set the amount, and click x to remove it.\nShape redraws the movement on its way to the target. Drag the little graph up or down to bend it, or click it for steps, S curves, hills and your own drawing." },
         { "Effects", "The bar at the top is the order your sound goes through. Drag an effect to move it, or click it to switch it off.\nTurn up Mix to hear most effects. The compressor uses Amount. For bitcrushing, turn Bits down or Crush up on the distortion.\nLow cut and High cut on the delay and reverb choose which part of the sound goes into them. The dry sound is not changed.\nColour moves harmonics onto the notes of a chord or scale, for bright, musical basses. Lows under From stay untouched, Ring lets notes sustain, and Follow takes its key from what you play.\nTry the Spring reverb with short, sharp sounds." },
         { "Arp and extras", "ARP holds the arpeggiator, glide and voice settings. Poly plays chords with a separate volume envelope for every note, Mono plays one note, and Legato slides between held notes without restarting. Pick a direction, then set the speed or a tempo sync.\nEXTRA holds a fourth, spectral oscillator, a simple sample layer, and the sub and noise." },
@@ -2595,55 +2629,73 @@ struct Shade : Component {
 };
 struct Editor : Component, Timer, DragAndDropContainer {
     String tip; float tipLife = 0; juce::Point<int> tipAt;
-    // ---- lines from each source to everything it moves ----
-    struct Cable { juce::Point<float> a, b, c, d; int src = 0, id = 0; float depth = 0; juce::Point<float> at(float t) const { const float u = 1 - t; return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t); }
-        Path path() const { Path p; p.startNewSubPath(a); p.cubicTo(b, c, d); return p; } juce::Rectangle<int> bounds() const { return path().getBounds().expanded(12).getSmallestIntegerContainer(); } };
-    std::vector<Cable> cables; std::vector<std::pair<int, Component*>> targets; int64 cableKey = 0; float focus = 0; int focusSrc = 0, focusId = -1, dragSrc = 0; struct Pulse { float was = 0, life = 0, value = 0; juce::Rectangle<int> spot; }; std::map<int, Pulse> pulses;
-    static Colour cableColour(int r) { return r <= 4 ? red.interpolatedWith(Colour(0xffff8a5c), (r - 1) * .22f) : r <= 8 ? Colour(0xff39465c) : r == 9 || r >= 13 ? Colour(0xff8f1748) : Colour(0xff667085); }
+    // ---- soft, see-through lines from each source to everything it moves ----
+    struct Wire { std::vector<juce::Point<float>> pts; int src = 0, id = 0, to = 0; }; // id: the route, or ROUTES + n for an LFO's own Target
+    std::vector<Wire> wires; std::vector<std::pair<int, Component*>> targets; int64 wireKey = 0; float focus = 0; int focusSrc = 0, focusTo = -1, dragSrc = 0;
+    static Colour wireColour(int r) { return lfoOf(r) >= 0 ? red : r <= 8 ? Colour(0xff3d4a60) : r == 9 || r >= 13 ? Colour(0xff7d1a40) : Colour(0xff6b7280); }
     juce::Rectangle<float> anchor(int r) const {
-        if (r <= 8) return handle[r - 1].getBounds().toFloat(); if (r == 9 || r >= 13) return (page == 0 ? envTab[r == 9 ? 1 : r - 11] : tab[0]).getBounds().toFloat(); // off the SYNTH page, envelopes start from its tab
+        if (const int l = lfoOf(r); l >= 0) return lfoTab[l].getBounds().toFloat(); if (r <= 8) return handle[r - 1].getBounds().toFloat();
+        if (r == 9 || r >= 13) return (page == 0 ? envTab[r == 9 ? 1 : r - 11] : tab[0]).getBounds().toFloat(); // off the SYNTH page, envelopes start from its tab
         return { 200.f + (r - 10) * 180, 718, 40, 6 }; // velocity, key and random come from the keyboard
     }
-    static Cable cable(juce::Rectangle<float> from, juce::Point<float> to, float radius) {
-        Cable k; const bool up = to.y < from.getCentreY(); const float dir = up ? -1.f : 1.f; k.a = { from.getCentreX(), up ? from.getY() : from.getBottom() }; k.d = { to.x, to.y - dir * radius }; const float reach = jmax(34.f, std::abs(k.d.y - k.a.y) * .55f); k.b = { k.a.x, k.a.y + dir * reach }; k.c = { k.d.x, k.d.y - dir * reach }; return k;
+    // every source has one straight bar beside it, and each of its lines bends away from that bar
+    float barOf(int r) const { return lfoOf(r) >= 0 ? 508.f : r >= 10 && r <= 12 ? 715.f : r > 8 && page == 0 ? 300.f : 57.f; }
+    Wire wire(int r, Component& to, int slot, float lane) const {
+        const auto from = anchor(r), box = to.getBounds().toFloat(); const auto* sl = dynamic_cast<Slider*>(&to); Wire w; w.src = r; const float bar = barOf(r) + lane, x = from.getCentreX();
+        w.pts = { { x, bar < from.getY() ? from.getY() : from.getBottom() }, { x, bar } };
+        const float side = slot % 2 ? 1.f : -1.f, out = (slot / 2) * 4.f;
+        if (sl != nullptr) { // down or up the side of the knob, clear of its number
+            const float h = box.getHeight() - (sl->getTextBoxPosition() == Slider::NoTextBox ? 0.f : 15.f), radius = jmin(box.getWidth(), h) * .5f - 1, px = box.getCentreX() + side * (radius + out); w.pts.push_back({ px, bar }); w.pts.push_back({ px, box.getY() + h * .5f });
+        }
+        else { const float px = box.getRight() - 6 - slot * 5.f; w.pts.push_back({ px, bar }); w.pts.push_back({ px, bar < box.getY() ? box.getY() : box.getBottom() }); }
+        return w;
     }
-    void strokeCable(Graphics& g, const Cable& k, float strength) const {
-        const Path p = k.path(); const auto col = cableColour(k.src); const float w = 1.3f + std::abs(k.depth) * 1.1f; const auto round = [](float x) { return PathStrokeType(x, PathStrokeType::curved, PathStrokeType::rounded); };
-        g.setColour(col.withAlpha(jmin(1.f, .045f * strength))); g.strokePath(p, round(w + 7)); g.setColour(col.withAlpha(jmin(1.f, .09f * strength))); g.strokePath(p, round(w + 3));
-        ColourGradient fade2(col.withAlpha(jmin(1.f, .2f * strength)), k.a, col.withAlpha(jmin(1.f, .42f * strength)), k.d, false); g.setGradientFill(fade2); g.strokePath(p, round(w));
-        g.setColour(col.withAlpha(jmin(1.f, .5f * strength))); g.fillEllipse(Rectangle<float>(5, 5).withCentre(k.d)); g.fillEllipse(Rectangle<float>(4, 4).withCentre(k.a)); g.setColour(onRed.withAlpha(jmin(1.f, .7f * strength))); g.fillEllipse(Rectangle<float>(2, 2).withCentre(k.d));
+    static void trace(Path& p, const std::vector<juce::Point<float>>& raw) { // straight runs joined by wide, easy bends
+        std::vector<juce::Point<float>> q; for (auto& a : raw) if (q.empty() || q.back().getDistanceFrom(a) > .5f) q.push_back(a); if (q.size() < 2) return;
+        p.startNewSubPath(q[0]); const size_t n = q.size();
+        for (size_t i = 1; i + 1 < n; ++i) {
+            const float in = q[i - 1].getDistanceFrom(q[i]), out = q[i].getDistanceFrom(q[i + 1]), a = jmin(26.f, in * (i == 1 ? .95f : .5f)), b = jmin(26.f, out * (i + 2 == n ? .8f : .5f)); const auto from = q[i] + (q[i - 1] - q[i]) * (a / in), to = q[i] + (q[i + 1] - q[i]) * (b / out);
+            p.lineTo(from); p.cubicTo(from + (q[i] - from) * .6f, to + (q[i] - to) * .6f, to);
+        }
+        p.lineTo(q[n - 1]);
     }
-    float cableStrength(const Cable& k) const { const bool mine = k.src == focusSrc || k.id == focusId; return proc.uiLines == 1 ? (mine ? 2 * focus : 0.f) : mine ? 1 + 1.1f * focus : 1 - .65f * focus; }
+    bool inFocus(const Wire& w) const { return w.src == focusSrc || w.to == focusTo; }
     bool linesShown() const { return proc.uiLines != 2 && shadeLevel < .03f; }
-    void updateCables() {
-        std::vector<Cable> next; const bool on = linesShown();
+    void markWires() { for (auto& w : wires) for (size_t i = 1; i < w.pts.size(); ++i) mark(juce::Rectangle<float>(w.pts[i - 1], w.pts[i]).expanded(5).getSmallestIntegerContainer()); }
+    void updateWires() {
+        struct Link { int src, to, id, slot; }; std::vector<Link> links; const bool on = linesShown();
         if (on) {
-            std::map<int, bool> done; const auto add2 = [&](int r, int i, int id, float depth) { for (auto& t : targets) if (t.first == i && t.second->isVisible() && ! done[id]) { done[id] = true; auto box = t.second->getBounds().toFloat(); float radius = box.getHeight() * .5f; if (auto* sl = dynamic_cast<Slider*>(t.second)) { box.removeFromBottom(sl->getTextBoxPosition() == Slider::NoTextBox ? 0.f : 15.f); radius = jmin(box.getWidth(), box.getHeight()) * .5f - 1; } Cable k = cable(anchor(r), box.getCentre(), radius); k.src = r; k.id = id; k.depth = depth; next.push_back(k); } };
-            for (int i = 0; i < NUM; ++i) if (const int r = proc.s.src[i].load()) add2(r, i, i, proc.s.depth[i]);
-            static const int dest[8] = { -1, OSC + 2, 8 + 2, CUT, -1, OSC + 3, 8 + 3, GAIN }; for (int l = 0; l < 4; ++l) { const int d = dest[jlimit(0, 7, (int) proc.s.v(LFO + l * 4 + 1))]; if (d >= 0) add2(l + 1, d, NUM + l, proc.s.v(LFO + l * 4 + 3) * .6f); }
+            for (int i = 0; i < NUM; ++i) { int slot = 0; for (int r = i; r < ROUTES; r += NUM) if (const int from = proc.s.src[r].load()) links.push_back({ from, i, r, slot++ }); }
+            static const int dest[8] = { -1, OSC + 2, 8 + 2, CUT, -1, OSC + 3, 8 + 3, GAIN }; for (int l = 0; l < LFOS; ++l) { const int d = dest[jlimit(0, 7, (int) proc.s.v(lfoP(l) + 1))]; if (d < 0) continue; int slot = 0; for (auto& k : links) slot += k.to == d; links.push_back({ lfoSource(l), d, ROUTES + l, slot }); }
         }
-        int hoverSrc = 0, hoverId = -1; if (on) { for (int r = 1; r <= 9; ++r) if (handle[r - 1].isVisible() && handle[r - 1].isMouseOver()) hoverSrc = handle[r - 1].lfo; for (auto& t : targets) if (t.second->isVisible() && t.second->isMouseOver(true)) hoverId = t.first; }
-        bool any = false; for (auto& k : next) any = any || k.src == hoverSrc || k.id == hoverId || (k.id >= NUM && hoverId >= 0 && false); if (any) { focusSrc = hoverSrc; focusId = hoverId; }
-        const float goal = any ? 1.f : 0.f; focus = std::abs(goal - focus) < .03f ? goal : focus + (goal - focus) * .28f;
-        int64 key = blend(blend(91 + page, focus), fade) + focusSrc * 131 + focusId * 7 + jmax(0, proc.uiLines) * 100003; for (auto& k : next) key = blend(blend(blend(blend(key, k.d.x), k.d.y), k.a.x + k.src * 1000.f), k.depth);
-        if (key != cableKey) { for (auto& k : cables) mark(k.bounds()); for (auto& k : next) mark(k.bounds()); cableKey = key; }
-        cables = std::move(next);
-        for (auto& p : pulses) if (! p.second.spot.isEmpty()) { mark(p.second.spot); p.second.spot = {}; }
-        for (auto& k : cables) { // light runs along a line while its source is moving
-            auto& p = pulses[k.id]; const float v = (k.id < NUM && Shared::isEffect(k.id) ? proc.s.visFx : proc.s.visSrc)[k.src - 1].load(); p.life = std::abs(v - p.was) > .002f ? jmin(1.f, p.life + .2f) : jmax(0.f, p.life - .06f); p.was = v; p.value += (std::abs(v) - p.value) * .4f;
-            if (p.life > .01f && cableStrength(k) > .05f) { p.spot = Rectangle<float>(20, 20).withCentre(k.at(pulseAt(k))).getSmallestIntegerContainer(); mark(p.spot); }
+        const auto find = [&](int i) -> Component* { for (auto& t : targets) if (t.first == i && t.second->isVisible()) return t.second; return nullptr; };
+        std::vector<int> lanes; for (int k : sourceOrder()) for (auto& l : links) if (l.src == k && find(l.to) != nullptr) { lanes.push_back(k); break; } // sources that share a bar position sit side by side
+        const auto laneOf = [&](int src) { int at = 0, n = 0; for (int k : lanes) if (barOf(k) == barOf(src)) { if (k == src) at = n; ++n; } return n < 2 ? 0.f : (at - (n - 1) * .5f) * jmin(4.f, 14.f / (n - 1)); }; std::vector<Wire> next;
+        for (auto& l : links) if (auto* c = find(l.to)) { Wire w = wire(l.src, *c, l.slot, laneOf(l.src)); w.id = l.id; w.to = l.to; next.push_back(std::move(w)); }
+        int hoverSrc = 0, hoverTo = -1;
+        if (on) { for (auto& h : handle) if (h.isVisible() && h.isMouseOver()) hoverSrc = h.lfo; for (auto& h : lfoTab) if (h.isMouseOver()) hoverSrc = h.lfo; for (auto& t : targets) if (t.second->isVisible() && t.second->isMouseOver(true)) hoverTo = t.first; }
+        bool any = false; for (auto& w : next) any = any || w.src == hoverSrc || w.to == hoverTo; if (any) { focusSrc = hoverSrc; focusTo = hoverTo; }
+        const float goal = any ? 1.f : 0.f; focus = std::abs(goal - focus) < .04f ? goal : focus + (goal - focus) * .35f;
+        int64 key = blend(blend(91 + page, focus), fade) + (focus > 0 ? focusSrc * 131 + focusTo * 7 : 0) + jmax(0, proc.uiLines) * 100003; for (auto& w : next) for (auto& q : w.pts) key = blend(blend(key + w.src, q.x), q.y);
+        if (key != wireKey) { markWires(); wires = std::move(next); markWires(); wireKey = key; }
+    }
+    void strokeWires(Graphics& g, bool lit) const {
+        const float rest = proc.uiLines == 1 ? 0.f : .34f, a = (lit ? rest + (.75f - rest) * focus : rest * (1 - .6f * focus)) * fade; if (a < .01f) return;
+        for (int src = 1; src <= SRCS; ++src) { // drawn as one shape per source, so shared stretches don't get darker
+            Path line, shape; for (auto& w : wires) if (w.src == src && (focus > 0 && inFocus(w)) == lit) trace(line, w.pts); if (line.isEmpty()) continue;
+            PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded).createStrokedPath(shape, line, {}, 3.f); for (auto& w : wires) if (w.src == src && (focus > 0 && inFocus(w)) == lit) shape.addEllipse(Rectangle<float>(5, 5).withCentre(w.pts.back()));
+            g.setColour(wireColour(src).withAlpha(a)); g.fillPath(shape);
         }
     }
-    float pulseAt(const Cable& k) const { const float x = clock * .5f + k.id * .137f; return x - std::floor(x); }
-    void paintCables(Graphics& g) {
+    void paintWires(Graphics& g) {
         if (! linesShown()) return;
-        if (! cables.empty()) cached(g, 40, cableKey, getLocalBounds(), [this](Graphics& g) { for (auto& k : cables) { const float a = cableStrength(k) * fade; if (a > .02f) strokeCable(g, k, a); } });
-        for (auto& k : cables) { const auto it = pulses.find(k.id); if (it == pulses.end() || it->second.spot.isEmpty() || ! g.clipRegionIntersects(it->second.spot)) continue; const float t = pulseAt(k), a = it->second.life * std::sin(MathConstants<float>::pi * t) * (.3f + .7f * jmin(1.f, it->second.value)) * jmin(1.3f, cableStrength(k)) * fade; const auto at = k.at(t); const auto col = cableColour(k.src);
-            for (float r : { 8.f, 5.f, 2.6f }) { g.setColour(col.withAlpha(jlimit(0.f, 1.f, a * (r > 6 ? .12f : r > 3 ? .25f : .75f)))); g.fillEllipse(Rectangle<float>(r * 2, r * 2).withCentre(at)); } g.setColour(onRed.withAlpha(jlimit(0.f, 1.f, a * .8f))); g.fillEllipse(Rectangle<float>(2.4f, 2.4f).withCentre(at)); }
-        if (arming && dragSrc > 0) { Cable k = cable(anchor(dragSrc), getMouseXYRelative().toFloat(), 4); k.src = dragSrc; k.depth = 1; strokeCable(g, k, 1.8f); } // a loose end follows the mouse while you drag
+        if (! wires.empty()) cached(g, 40, wireKey, getLocalBounds(), [this](Graphics& g) { strokeWires(g, false); if (focus > 0) strokeWires(g, true); });
+        if (arming && dragSrc > 0) { // while you drag, a loose end follows the mouse
+            const auto from = anchor(dragSrc); const auto to = getMouseXYRelative().toFloat(); const float bar = barOf(dragSrc), x = from.getCentreX(); Path p; trace(p, { { x, bar < from.getY() ? from.getY() : from.getBottom() }, { x, bar }, { to.x, bar }, to }); g.setColour(wireColour(dragSrc).withAlpha(.6f)); g.strokePath(p, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded)); g.fillEllipse(Rectangle<float>(6, 6).withCentre(to));
+        }
     }
     void paintOverChildren(Graphics& g) override {
-        paintCables(g);
+        paintWires(g);
         if (tipLife <= 0) return;
         const float a = jmin(1.f, tipLife * 2); const Rectangle<float> r(jlimit(4.f, 826.f, tipAt.x - 65.f), jmax(4.f, tipAt.y - 32.f), 130, 24);
         g.setColour(Colour(0xffffffff).withAlpha(a)); g.fillRoundedRectangle(r, 6); g.setColour(cyan.withAlpha(a * .8f)); g.drawRoundedRectangle(r, 6, 1);
@@ -2657,7 +2709,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
     OwnedArray<Slider> knobs; OwnedArray<ComboBox> boxes; OwnedArray<Label> labels;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa;
     OwnedArray<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
-    TextButton tab[6], load[3], fTab[3], draw[4], savePreset, openPreset, initButton; DragHandle handle[9]; CurveEditor curve; Browser browser; PresetBrowser presets; TextButton prevPreset, nextPreset; WaveEditor wtEdit; FilterEditor filtEdit; SpectralEditor specEdit; TextButton drawFilt, resetFilt;
+    TextButton tab[6], load[3], fTab[3], draw[3], savePreset, openPreset, initButton; DragHandle handle[9], lfoTab[LFOS]; int lfoSel[3] {}; Array<Component*> lfoComps[LFOS]; CurveEditor curve; Browser browser; PresetBrowser presets; TextButton prevPreset, nextPreset; WaveEditor wtEdit; FilterEditor filtEdit; SpectralEditor specEdit; TextButton drawFilt, resetFilt;
     std::unique_ptr<FileChooser> chooser; MidiKeyboardComponent kb;
 
     Editor(Crimson& c) : chainBar(c), matrix(c), proc(c), curve(c), browser(c), presets(c), wtEdit(c), filtEdit(c), specEdit(c), kb(c.keys, MidiKeyboardComponent::horizontalKeyboard) {
@@ -2678,7 +2730,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
             {"",{0,0,10,10},MACRO,4,-1,-1,-1,{GAIN}}, {"MANUAL",{12,64,936,440},-100,0,5}, {"MODULATION MATRIX",{12,64,936,440},-100,0,4}, {"ARPEGGIATOR",{12,64,620,440},AMODE,4,2,ASYNC},
             {"VOICES",{640,64,308,440},GLIDE,1,2,-1,-1,{POLY,VOICES}},
             {"SPECTRAL OSCILLATOR",{12,64,464,440},OD,8,3,RD}, {"SAMPLE OSC",{484,64,464,216},SLVL,2,3,RSMP}, {"SUB / NOISE",{484,288,464,216},SUB,2,3,RSUB} };
-        for (int i = 0; i < 4; ++i) panels.push_back({ "LFO " + String(i + 1), { 12 + i * 236, 512, 228, 200 }, LFO + i * 4, 4, -1, SYNC + i, LMODE + i });
+        for (int i = 0; i < LFOS; ++i) panels.push_back({ "LFO " + String(i + 1), { 12 + i / 2 * 314, 512, 308, 200 }, lfoP(i), 4, -1, syncP(i), modeP(i) });
         for (auto& pn : panels) {
             int nb = 0, nk = 0;
             std::vector<int> ids; String group = pn.title.isEmpty() ? String("Macros") : pn.title.toLowerCase();
@@ -2693,6 +2745,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                 const auto semi = std::find(ids.begin(), ids.end(), oscBase(o) + 4);
                 if (semi != ids.end()) ids.insert(semi + 1, FINE + o);
             }
+            if (group.startsWith("Lfo")) group = pn.title; int lfoCard = -1; for (int l = 0; l < LFOS; ++l) if (pn.first == lfoP(l)) lfoCard = l;
             for (int i : ids) groupOf[i] = group;
             for (int i : ids) { if (defs()[(size_t) i].choices.isEmpty()) ++nk; else if (i < TYPE || i >= SPM + 3) ++nb; }
             int b = 0, k = 0; const auto a = pn.area;
@@ -2701,9 +2754,9 @@ struct Editor : Component, Timer, DragAndDropContainer {
                 if (!d.choices.isEmpty()) {
                     auto* box = new Mod<ComboBox>(); boxes.add(box); box->addItemList(d.choices, 1); add(box, pn.page);
                     const int fk = pn.first == FTYPE ? 0 : pn.first == F2TYPE ? 1 : pn.first == F3TYPE ? 2 : -1;
-                    if (fk >= 0) filtComps[fk].add(box);
+                    if (fk >= 0) filtComps[fk].add(box); if (lfoCard >= 0) lfoComps[lfoCard].add(box);
                     ca.add(new AudioProcessorValueTreeState::ComboBoxAttachment(c.state, d.id, *box));
-                    auto refresh = [this, box, i] { box->setColour(ComboBox::outlineColourId, proc.s.src[i] > 0 ? red : pale); box->repaint(); };
+                    auto refresh = [this, box, i] { box->setColour(ComboBox::outlineColourId, proc.s.isRouted(i) ? red : pale); box->repaint(); };
                     refresh(); refreshers.push_back(refresh);
                     if (! groupsFor(i).empty()) box->open = [this, box, i] {
                         auto* q = proc.s.param[(size_t) i]; Component::SafePointer<Component> safe(box);
@@ -2711,7 +2764,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     };
                     for (int o = 0; o < 4; ++o) if (i == oscBase(o)) box->open = [this, o] { browser.open(o); };
                     box->menu = [this, box, refresh, i] { routeMenu(*box, refresh, i); };
-                    box->drop = [this, refresh, i](int l) { proc.setRoute(i, l, .5f); proc.setPolarity(i, false); refresh(); };
+                    box->drop = [this, refresh, i](int l) { connect(i, l); refresh(); };
                     const int cols = pn.page < 0 ? 2 : nb, w = (a.getWidth() - 16) / cols;
                     comps[i] = box;
                     if (i >= SPM && i < SPM + 3) box->setBounds(a.getX() + 10 + w, a.getY() + 28, w - 4, 22);
@@ -2725,6 +2778,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
                     auto* lab = new Label({}, d.name); labels.add(lab); lab->setJustificationType(Justification::centred);
                     lab->setFont(a.getWidth() == 180 ? 11.f : 12.f); lab->setMinimumHorizontalScale(.65f); if (a.getWidth() == 180) lab->setBorderSize({}); add(lab, pn.page);
                     const int env = pn.first == ENV ? 0 : pn.first == ENV + 4 ? 1 : pn.first == E3 ? 2 : pn.first == E3 + 4 ? 3 : -1;
+                    if (lfoCard >= 0) { lfoComps[lfoCard].add(s); lfoComps[lfoCard].add(lab); }
                     if (env >= 0) { envComps[env].add(s); envComps[env].add(lab); }
                     const int fk = pn.first == FTYPE ? 0 : pn.first == F2TYPE ? 1 : pn.first == F3TYPE ? 2 : -1;
                     if (fk >= 0) { filtComps[fk].add(s); filtComps[fk].add(lab); }
@@ -2738,14 +2792,14 @@ struct Editor : Component, Timer, DragAndDropContainer {
                             }
                             return n >= 0 ? "x" + String(n + 1) : "1/" + String(1 - n);
                         };
-                    auto refresh = [this, s, lab, i] { s->updateText(); showRoute(*lab, i); s->depth = proc.s.src[i] > 0 ? proc.s.depth[i].load() : 0.f; s->bi = proc.s.isBipolar(i); s->repaint(); };
-                    s->changeDepth = [this, s, i](float d) { proc.setRoute(i, proc.s.src[i], d); s->depth = d; s->repaint();
-                        tip = source(proc.s.src[i].load(), true) + "  " + (d > 0 ? "+" : "") + String(roundToInt(d * 100)) + "%"; tipLife = 1.6f;
+                    auto refresh = [this, s, lab, i] { s->updateText(); showRoute(*lab, i); s->depth = ringDepth(i); s->repaint(); };
+                    s->changeDepth = [this, s, i](float d) { const int r = ringRoute(i); proc.setRoute(r, proc.s.src[r], d); s->depth = d; s->repaint();
+                        tip = source(proc.s.src[r].load(), true) + "  " + (d > 0 ? "+" : "") + String(roundToInt(d * 100)) + "%"; tipLife = 1.6f;
                         tipAt = getLocalPoint(s, juce::Point<int>(s->getWidth() / 2, 0)); };
                     s->onValueChange = [s] { s->repaint(); };
                     refresh(); refreshers.push_back(refresh);
                     s->menu = [this, s, refresh, i] { routeMenu(*s, refresh, i); };
-                    s->drop = [this, refresh, i](int l) { proc.setRoute(i, l, .5f); proc.setPolarity(i, false); refresh(); };
+                    s->drop = [this, refresh, i](int l) { connect(i, l); refresh(); };
                     const int w = (a.getWidth() - 8) / nk, x = a.getX() + 4 + k++ * w;
                     const bool big = pn.page >= 2;
                     const int y = big ? a.getCentreY() - (a.getHeight() < 300 ? 50 : 70) : pn.first == SUB ? a.getCentreY() - 40 : a.getBottom() - 78;
@@ -2770,11 +2824,15 @@ struct Editor : Component, Timer, DragAndDropContainer {
                 });
             };
         }
-        for (int i = 0; i < 4; ++i) {
-            const int x = 12 + i * 236;
-            handle[i].lfo = i + 1; handle[i].setButtonText("DRAG"); add(&handle[i], -1); handle[i].setBounds(x + 92, 518, 62, 19);
-            draw[i].setButtonText("Draw"); add(&draw[i], -1); draw[i].setBounds(x + 160, 518, 58, 19);
-            draw[i].onClick = [this, i] { { auto* q = proc.s.param[(size_t) (LFO + i * 4)]; q->setValueNotifyingHost(q->convertTo0to1(5.f)); } curve.open(i); };
+        for (int i = 0; i < LFOS; ++i) { // each card holds two LFOs: click a tab to see one, or drag it straight onto a control
+            lfoTab[i].lfo = lfoSource(i); lfoTab[i].setButtonText("LFO " + String(i + 1)); add(&lfoTab[i], -1); lfoTab[i].setBounds(22 + i / 2 * 314 + i % 2 * 66, 518, 62, 19);
+            lfoTab[i].onClick = [this, i] { lfoSel[i / 2] = i % 2; showLfos(); }; lfoTab[i].setTooltip("Click to see this LFO, or drag it onto any control to move it");
+        }
+        for (int i = 0; i < 3; ++i) {
+            const int x = 12 + i * 314;
+            handle[i].setButtonText("DRAG"); add(&handle[i], -1); handle[i].setBounds(x + 172, 518, 62, 19);
+            draw[i].setButtonText("Draw"); add(&draw[i], -1); draw[i].setBounds(x + 240, 518, 58, 19);
+            draw[i].onClick = [this, i] { const int l = i * 2 + lfoSel[i]; setP(lfoP(l), 5); curve.open(l); };
         }
         for (int i = 4; i < 9; ++i) {
             handle[i].lfo = i + 1; handle[i].setButtonText(i < 8 ? "M" + String(i - 3) : String("DRAG")); add(&handle[i], i < 8 ? -1 : 0);
@@ -2820,20 +2878,20 @@ struct Editor : Component, Timer, DragAndDropContainer {
         browser.onEdit = [this](int o) { wtEdit.open(o); };
         addChildComponent(specEdit); specEdit.setBounds(12, 64, 936, 440);
         auto sync = [this] {
-            for (int n = 0; n < 5; ++n) { auto& k = specEdit.knob[n]; const int i = specEdit.ids[n]; k.depth = proc.s.src[i].load() > 0 ? proc.s.depth[i].load() : 0.f; k.bi = proc.s.isBipolar(i); }
-            for (int i = 0; i < 2; ++i) specEdit.mode[i].setColour(ComboBox::outlineColourId, proc.s.src[specEdit.modeIds[i]].load() > 0 ? red : pale); specEdit.repaint();
+            for (int n = 0; n < 5; ++n) { auto& k = specEdit.knob[n]; const int i = specEdit.ids[n]; k.depth = ringDepth(i); }
+            for (int i = 0; i < 2; ++i) specEdit.mode[i].setColour(ComboBox::outlineColourId, proc.s.isRouted(specEdit.modeIds[i]) ? red : pale); specEdit.repaint();
         };
         specEdit.onOpen = sync; refreshers.push_back(sync);
-        specEdit.tag = [this](int i) { const int r = proc.s.src[i].load(); return r > 0 ? " [" + source(r, false) + "]" : String(); };
-        auto assign = [this](int i, int l) { proc.setRoute(i, l, .5f); proc.setPolarity(i, false); for (auto& f : refreshers) f(); };
+        specEdit.tag = [this](int i) { return routeTag(i); };
+        auto assign = [this](int i, int l) { connect(i, l); for (auto& f : refreshers) f(); };
         auto openMenu = [this](Component& c2, int i) { routeMenu(c2, [this] { for (auto& f : refreshers) f(); }, i); };
         for (int n = 0; n < 5; ++n) {
             auto& k = specEdit.knob[n]; k.index = specEdit.ids[n]; // a safe default until the editor is first opened
             k.menu = [this, n, openMenu] { openMenu(specEdit.knob[n], specEdit.ids[n]); };
             k.drop = [this, n, assign](int l) { assign(specEdit.ids[n], l); };
             k.changeDepth = [this, n](float d) {
-                auto& me = specEdit.knob[n]; const int i = specEdit.ids[n]; proc.setRoute(i, proc.s.src[i].load(), d); me.depth = d;
-                tip = source(proc.s.src[i].load(), true) + "  " + (d > 0 ? "+" : "") + String(roundToInt(d * 100)) + "%"; tipLife = 1.6f;
+                auto& me = specEdit.knob[n]; const int r = ringRoute(specEdit.ids[n]); proc.setRoute(r, proc.s.src[r].load(), d); me.depth = d;
+                tip = source(proc.s.src[r].load(), true) + "  " + (d > 0 ? "+" : "") + String(roundToInt(d * 100)) + "%"; tipLife = 1.6f;
                 tipAt = getLocalPoint(&me, juce::Point<int>(me.getWidth() / 2, 0));
                 for (auto& f : refreshers) f();
             };
@@ -2862,18 +2920,18 @@ struct Editor : Component, Timer, DragAndDropContainer {
             fTab[i].onClick = [this, i] { filtSel = i; showPage(0); };
         }
         add(&chainBar, 1); chainBar.setBounds(12, 62, 936, 30); add(&manual, 5); manual.setBounds(12, 64, 936, 440); add(&matrix, 4); matrix.setBounds(12, 64, 936, 440);
-        matrix.name = [this](int i) { return groupOf[i].isEmpty() ? String() : groupOf[i] + ": " + knobName(i); };
-        matrix.source = [](int r, bool full) { return source(r, full); }; matrix.drawShape = [this](int i) { curve.openShape(i, source(proc.s.src[i].load(), true) + " to " + groupOf[i] + ": " + knobName(i)); }; curve.onShape = [this] { matrix.repaint(); };
+        matrix.name = [this](int r) { const int i = r % NUM; return groupOf[i].isEmpty() ? String() : groupOf[i] + ": " + knobName(i); };
+        matrix.source = [](int r, bool full) { return source(r, full); }; matrix.drawShape = [this](int r) { const int i = r % NUM; curve.openShape(r, source(proc.s.src[r].load(), true) + " to " + groupOf[i] + ": " + knobName(i)); }; curve.onShape = [this] { matrix.repaint(); };
         matrix.changed = [this] { for (auto& f : refreshers) f(); };
         for (auto* k : knobs) { const int i = static_cast<Mod<Slider>*>(k)->index; k->setTooltip(groupOf[i] + ": " + defs()[(size_t) i].name + ". Right-click for modulation options."); }
-        for (int i = 0; i < 4; ++i) { handle[i].setTooltip("Drag onto any control to move it with this LFO"); draw[i].setTooltip("Draw your own LFO shape"); handle[4 + i].setTooltip("Drag onto any control to link it to this macro"); }
+        for (int i = 0; i < 3; ++i) { handle[i].setTooltip("Drag onto any control to move it with this LFO"); draw[i].setTooltip("Draw your own LFO shape"); } for (int i = 0; i < 4; ++i) { handle[4 + i].setTooltip("Drag onto any control to link it to this macro"); }
         handle[8].setTooltip("Drag onto any control to move it with this envelope"); drawFilt.setTooltip("Draw your own filter shape");
         for (int o = 0; o < 3; ++o) { comps[TYPE + o]->setName("type"); static_cast<ComboBox*>(comps[TYPE + o])->setTooltip("Oscillator type"); static_cast<ComboBox*>(comps[RA + o])->setTooltip("Which filter this oscillator goes through"); static_cast<ComboBox*>(comps[oscBase(o)])->setTooltip("Click to browse wavetables"); }
         openPreset.setTooltip("Browse your presets"); savePreset.setTooltip("Save this sound as a preset"); prevPreset.setTooltip("Previous preset in this bank"); nextPreset.setTooltip("Next preset in this bank"); initButton.setTooltip("Start again from a plain sound"); groupOf[GAIN] = "Main";
         for (auto* k : knobs) targets.push_back({ static_cast<Mod<Slider>*>(k)->index, k }); for (int i = 0; i < NUM; ++i) if (comps[i] != nullptr) targets.push_back({ i, comps[i] }); filtEdit.spectrum = seenSound;
         addChildComponent(shade); shade.setBounds(0, 0, 960, 772);
         shade.onClick = [this] { for (auto* o : overlays()) o->setVisible(false); };
-        spectro.clear(spectro.getBounds(), paper); sendLookAndFeelChange(); showPage(0); setSize(960, 772); startTimerHz(30);
+        spectro.clear(spectro.getBounds(), paper); sendLookAndFeelChange(); showLfos(); showPage(0); setSize(960, 772); startTimerHz(30);
     }
     ~Editor() override { setLookAndFeel(nullptr); }
     void arm(bool on) {
@@ -2904,17 +2962,38 @@ struct Editor : Component, Timer, DragAndDropContainer {
         handle[8].setVisible(p == 0 && envSel > 0); handle[8].lfo = envSel == 1 ? 9 : 11 + envSel;
         repaint();
     }
+    bool lfoShown(int i) const { return lfoSel[i / 2] == i % 2; }
+    void showLfos() {
+        for (int i = 0; i < LFOS; ++i) {
+            const bool on = lfoShown(i); for (auto* comp : lfoComps[i]) comp->setVisible(on); if (on) handle[i / 2].lfo = lfoSource(i);
+            lfoTab[i].setColour(TextButton::buttonColourId, on ? red : paper); lfoTab[i].setColour(TextButton::textColourOffId, on ? onRed : grey);
+        }
+        hoverLfo = hoverSeg = -1; repaint(0, 508, 960, 210);
+    }
+    // ---- which of a control's connections its ring edits: the one picked last, or else the first there is ----
+    int ringSlot[NUM] {};
+    int ringRoute(int i) const { if (proc.s.src[i + ringSlot[i] * NUM].load() > 0) return i + ringSlot[i] * NUM; for (int r = i; r < ROUTES; r += NUM) if (proc.s.src[r].load() > 0) return r; return i; }
+    float ringDepth(int i) const { const int r = ringRoute(i); return proc.s.src[r].load() > 0 ? proc.s.depth[r].load() : 0.f; }
+    int routeCount(int i) const { int n = 0; for (int r = i; r < ROUTES; r += NUM) n += proc.s.src[r].load() > 0; return n; }
+    void connect(int i, int source) {
+        const int r = proc.addRoute(i, source); if (r >= 0) { ringSlot[i] = r / NUM; return; }
+        tip = "4 sources is the most"; tipLife = 2.2f; tipAt = getMouseXYRelative();
+    }
+    void moveReach(Mod<Slider>& m) const { // how far every connection together can push a knob
+        m.low = m.high = 0;
+        for (int r = m.index; r < ROUTES; r += NUM) if (const int from = proc.s.src[r].load()) { const int l = lfoOf(from); const float d = proc.s.depth[r].load() * (l >= 0 ? proc.s.v(lfoP(l) + 3) : 1.f); if (proc.s.isBipolar(r)) { m.low -= std::abs(d); m.high += std::abs(d); } else if (d < 0) m.low += d; else m.high += d; }
+    }
     static String source(int r, bool full) {
-        if (r <= 4) return (full ? "LFO " : "L") + String(r);
+        if (lfoOf(r) >= 0) return (full ? "LFO " : "L") + String(lfoOf(r) + 1);
         if (r <= 8) return (full ? "Macro " : "M") + String(r - 4);
-        return StringArray { "Envelope 2", "Velocity", "Key", "Random", "Envelope 3", "Envelope 4" }[r - 9];
+        return (full ? StringArray { "Envelope 2", "Velocity", "Key", "Random", "Envelope 3", "Envelope 4" } : StringArray { "E2", "Vel", "Key", "Rnd", "E3", "E4" })[r - 9];
     }
     struct Group { const char* title; std::vector<int> items; };
     static std::vector<Group> groupsFor(int i) {
         if (i == FTYPE || i == F2TYPE || i == F3TYPE) return { { "Low pass", { 14, 0, 3, 7 } }, { "High pass", { 15, 2, 5, 16 } }, { "Band", { 1, 6, 25, 8 } }, { "Shelf", { 21, 22 } }, { "|Analogue and dirty", { 17, 18, 19, 20 } }, { "Notch and phase", { 4, 23, 9, 24 } }, { "|Comb", { 10, 11, 27, 28 } }, { "Vocal", { 12, 26 } }, { "Special", { 29, 30, 13 } } };
         if (i == OSC + 1 || i == 8 + 1 || i == OC + 1) return { { "", { 0 } }, { "Shape", { 1, 9, 10, 3, 12 } }, { "Sync", { 2, 11, 8, 4 } }, { "FM", { 6, 16, 13, 14, 15 } }, { "Ring and AM", { 7, 19, 18 } }, { "Dirt", { 20, 21, 22, 23, 5, 17 } }, { "Harmonics", { 24, 25 } } };
         if (i == HSCALE) return { { "Follow you", { 0 } }, { "Chords", { 1, 2, 3, 4, 5, 6, 7, 8 } }, { "Scales", { 9, 10, 11, 12, 13, 14, 15 } } };
-        if (i >= SYNC && i < SYNC + 4) return { { "", { 0 } }, { "Tempo", { 9, 8, 1, 2, 3, 4, 7, 5, 6 } } };
+        if ((i >= SYNC && i < SYNC + 4) || i == SYNC5 || i == SYNC5 + 1) return { { "", { 0 } }, { "Tempo", { 9, 8, 1, 2, 3, 4, 7, 5, 6 } } };
         return {};
     }
     PopupMenu groupedMenu(int i) const {
@@ -2946,20 +3025,21 @@ struct Editor : Component, Timer, DragAndDropContainer {
         }
     }
     void showRoute(Label& lab, int i) {
-        const int r = proc.s.src[i];
-        lab.setText(knobName(i) + (r > 0 ? " [" + source(r, false) + "]" : String()), dontSendNotification);
-        lab.setColour(Label::textColourId, r > 0 ? cyan : grey);
+        const String plain = knobName(i); lab.setText(lab.getWidth() > 0 && lab.getWidth() < 48 && plain.length() > 5 ? plain : plain + routeTag(i), dontSendNotification); // narrow labels show it by colour alone
+        lab.setColour(Label::textColourId, routeCount(i) > 0 ? cyan : grey);
+        StringArray from; for (int r = i; r < ROUTES; r += NUM) if (const int k = proc.s.src[r].load()) from.add(source(k, true)); lab.setTooltip(from.isEmpty() ? String() : "Moved by " + from.joinIntoString(", "));
     }
+    String routeTag(int i) const { const int n = routeCount(i); return n == 0 ? String() : n == 1 ? " [" + source(proc.s.src[ringRoute(i)].load(), false) + "]" : " [x" + String(n) + "]"; }
     void routeMenu(Component& knob, std::function<void()> refresh, int i) {
-        PopupMenu m, with;
-        for (int l = 1; l <= 14; ++l) with.addItem(l, source(l, true), true, proc.s.src[i].load() == l);
-        m.addSubMenu("Modulate with", with);
-        if (proc.s.src[i] > 0) {
-            m.addSeparator();
-            m.addItem(900, "Bipolar (moves both ways)", true, proc.s.isBipolar(i));
-            const bool one = ! proc.s.isBipolar(i), up = proc.s.depth[i].load() >= 0;
-            m.addItem(901, "Unipolar up (rises from your setting)", true, one && up);
-            m.addItem(902, "Unipolar down (falls from your setting)", true, one && ! up);
+        PopupMenu m, with; const int count = routeCount(i), ring = ringRoute(i);
+        for (int k : sourceOrder()) { bool on = false; for (int r = i; r < ROUTES; r += NUM) on = on || proc.s.src[r].load() == k; with.addItem(k, source(k, true), ! on, on); }
+        m.addSubMenu(count == 0 ? "Modulate with" : "Add another source", with, count < SLOTS);
+        if (count > 0) m.addSectionHeader("Moved by");
+        for (int slot = 0; slot < SLOTS; ++slot) { // one submenu for each connection
+            const int r = i + slot * NUM, from = proc.s.src[r].load(), id = 1000 + slot * 10; if (from == 0) continue; PopupMenu one; const bool bi = proc.s.isBipolar(r), up = proc.s.depth[r].load() >= 0;
+            one.addItem(id, "Bipolar (moves both ways)", true, bi); one.addItem(id + 1, "Unipolar up (rises from your setting)", true, ! bi && up); one.addItem(id + 2, "Unipolar down (falls from your setting)", true, ! bi && ! up);
+            one.addSeparator(); if (count > 1) one.addItem(id + 3, "Set its amount with the ring", true, r == ring); one.addItem(id + 4, "Remove");
+            m.addSubMenu(source(from, true) + "   " + String(roundToInt(proc.s.depth[r].load() * 100)) + "%", one, true, nullptr, count > 1 && r == ring);
         }
         for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4) {
             const int tune = (int) proc.s.v(TMODE + o);
@@ -2972,24 +3052,19 @@ struct Editor : Component, Timer, DragAndDropContainer {
                 m.addSubMenu("Ratio: second number", den); m.addSubMenu("Ratio: relative to", from);
             }
         }
-        m.addItem(999, "Remove modulation", proc.s.src[i] > 0);
+        if (count > 0) { m.addSeparator(); m.addItem(999, count > 1 ? "Remove all modulation" : "Remove modulation"); }
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&knob), [safe = Component::SafePointer<Editor>(this), refresh, i](int id) {
             if (safe == nullptr || id == 0) return;
             if (id >= 950 && id < 990) {
                 auto set = [&](int param, int value) { auto* q = safe->proc.s.param[(size_t) param]; q->setValueNotifyingHost(q->convertTo0to1((float) value)); };
                 for (int o = 0; o < 4; ++o) if (i == oscBase(o) + 4) { if (id < 960) set(TMODE + o, id - 950); else if (id < 980) set(RDEN + o, id - 960); else set(RSRC + o, id - 980); }
             }
-            else if (id >= 900 && id <= 902) {
-                const float d = std::abs(safe->proc.s.depth[i].load());
-                if (id != 900) safe->proc.setRoute(i, safe->proc.s.src[i].load(), id == 901 ? d : -d);
-                safe->proc.setPolarity(i, id == 900);
+            else if (id >= 1000) {
+                const int slot = (id - 1000) / 10, what = (id - 1000) % 10, r = i + slot * NUM; auto& p = safe->proc; const float d = std::abs(p.s.depth[r].load());
+                if (what == 4) p.setRoute(r, 0, 0); else { safe->ringSlot[i] = slot; if (what < 3) { if (what > 0) p.setRoute(r, p.s.src[r].load(), what == 1 ? d : -d); p.setPolarity(r, what == 0); } }
             }
-            else if (id == 999) safe->proc.setRoute(i, 0, 0);
-            else {
-                const bool fresh = safe->proc.s.src[i].load() == 0;
-                safe->proc.setRoute(i, id, fresh ? .5f : safe->proc.s.depth[i].load());
-                if (fresh) safe->proc.setPolarity(i, false);
-            }
+            else if (id == 999) safe->proc.clearRoutes(i);
+            else safe->connect(i, id);
             refresh();
         });
     }
@@ -2999,7 +3074,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
     int fres() const { return filtSel == 0 ? RES : filtSel == 1 ? F2RES : F3RES; }
     Image spectro { Image::RGB, 120, 40, true, SoftwareImageType() };
     // ---- drawing only what changed ----
-    RectangleList<int> dirty; bool arming = false; int quiet = 0, tipWas = 0; float lineAt = 0, lineLevel = 0; int64 drawn[48] {}; float wasPh[4] {}, wasEnv = -1;
+    RectangleList<int> dirty; bool arming = false; int quiet = 0, tipWas = 0; float lineAt = 0, lineLevel = 0; int64 drawn[48] {}; float wasPh[LFOS] {}, wasEnv = -1;
     void mark(juce::Rectangle<int> r) { dirty.add(r.getIntersection(getLocalBounds())); }
     struct Layer { Image im; int64 key = 0, seen = 0; float scale = 0; }; Layer layers[48];
     // a picture that has stopped changing is kept and reused; one that is still moving is simply drawn
@@ -3017,9 +3092,10 @@ struct Editor : Component, Timer, DragAndDropContainer {
     bool fxMoving(int i) const {
         if ((proc.bypass.load() >> i) & 1) return false; static const int mixes[9] = { -1, CHORUS, FLANGE, PHASER, -1, VERB, -1, -1, -1 }; return mixes[i] >= 0 && proc.s.v(mixes[i]) > .0005f;
     }
-    // displays: 1-4 LFOs, 5 filters, 6 envelopes, 7-9 oscillators, 10-18 effects, 19 spectral page
+    static int lfoLayer(int i) { return i < 4 ? i + 1 : i + 22; } static int layerLfo(int id) { return id < 5 ? id - 1 : id == 26 || id == 27 ? id - 22 : -1; }
+    // displays: 1-4, 26 and 27 LFOs, 5 filters, 6 envelopes, 7-9 oscillators, 10-18 effects, 19 spectral page
     juce::Rectangle<int> areaOf(int id) const {
-        if (id < 5) return { 20 + (id - 1) * 236, 592, 212, 42 };
+        if (const int l = layerLfo(id); l >= 0) return { 20 + l / 2 * 314, 592, 292, 42 };
         if (id == 5) return { 14, 355, 372, 71 }; if (id == 6) return { 392, 330, 560, 96 }; if (id < 10) return { 20 + (id - 7) * 314, 116, 292, 92 };
         if (id < 19) return fxRect(id - 10).expanded(6).getSmallestIntegerContainer(); return { 20, 118, 450, 376 };
     }
@@ -3029,11 +3105,11 @@ struct Editor : Component, Timer, DragAndDropContainer {
     }
     int64 keyOf(int id) const {
         const auto& s = proc.s; int64 h = 77 + id;
-        if (id < 5) { const int i = id - 1, type = (int) s.v(LFO + i * 4); h = blend(h, (float) type); if (type == 5) for (auto& x : s.curve[i]) h = blend(h, x.load(std::memory_order_relaxed)); if (type > 5) h = blend(blend(h, trail[i][100]), trail[i][60]); if (hoverLfo == i) h = blend(h, 9.f + hoverSeg); return h; }
+        if (const int i = layerLfo(id); i >= 0) { const int type = (int) s.v(lfoP(i)); h = blend(h, (float) type); if (type == 5) for (auto& x : s.curve[i]) h = blend(h, x.load(std::memory_order_relaxed)); if (type > 5) h = blend(blend(h, trail[i][100]), trail[i][60]); if (hoverLfo == i) h = blend(h, 9.f + hoverSeg); return h; }
         if (id == 5) { h = blendAll(h, { FTYPE, F2TYPE, F3TYPE, CUT, F2CUT, F3CUT, RES, F2RES, F3RES }); h = blend(h, (float) filtSel); for (int k = 0; k < 3; ++k) { h = blend(blend(h, s.visCut[k]), s.visRes[k]); if ((int) s.v(k == 0 ? FTYPE : k == 1 ? F2TYPE : F3TYPE) == 13) for (auto& side : s.solved[k]) for (auto& x : side) h = blend(h, x); } return h; }
         if (id == 6) { const int b = envBase(), c = CRV + envSel * 3; h = blendAll(h, { b, b + 1, b + 2, b + 3, c, c + 1, c + 2 }); return blend(h, (float) (drag >= 10 && drag < 13 ? drag : hoverStage) + 20 * envSel); }
         if (id < 10) {
-            const int o = id - 7, b = oscBase(o), kind = s.kind(o); h = blendAll(h, { TYPE + o, b, b + 1 }); h = blend(blend(h, s.visPos[o]), s.visWarp[o]); h = blend(h, s.v(b + 7) > .001f || s.src[b + 7].load() > 0 ? 1.f : 0.f);
+            const int o = id - 7, b = oscBase(o), kind = s.kind(o); h = blendAll(h, { TYPE + o, b, b + 1 }); h = blend(blend(h, s.visPos[o]), s.visWarp[o]); h = blend(h, s.v(b + 7) > .001f || s.isRouted(b + 7) ? 1.f : 0.f);
             if (kind < 2) h ^= tableKey(kind == 1 ? s.spectralSource(o) : s.table(o)); else { h = blend(h, s.v(b + 6)); h ^= (int64) (pointer_sized_int) s.clip[o].get(); }
             if (kind == 1) { const float* f = s.spec[(size_t) o].at(1, 2); for (int i = 40; i < 2048; i += 160) h = blend(h, f[i]); }
             return h;
@@ -3054,9 +3130,9 @@ struct Editor : Component, Timer, DragAndDropContainer {
     }
     juce::Point<float> stageStart(int k) const { return k == 0 ? eRect.getBottomLeft() : envPoints()[k == 1 ? 0 : 2]; }
     juce::Point<float> stagePoint(int k, float t) const { const auto a = stageStart(k), b = envPoints()[k == 2 ? 3 : (size_t) k]; return { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * Env::bend(t, proc.s.v(CRV + envSel * 3 + k)) }; }
-    static Rectangle<float> lfoRect(int i) { return { 26.f + i * 236, 598, 200, 32 }; }
+    static Rectangle<float> lfoRect(int i) { return { 26.f + i / 2 * 314, 598, 280, 32 }; }
     std::vector<Node> lfoNodes(int i) const { // the shape on show, as points that can be bent
-        switch ((int) proc.s.v(LFO + i * 4)) {
+        switch ((int) proc.s.v(lfoP(i))) {
             case 0: return { { 0, 0, -.17f }, { .25f, 1, .19f }, { .5f, 0, -.17f }, { .75f, -1, .19f }, { 1, 0, 0 } };
             case 1: return { { 0, -1, 0 }, { .5f, 1, 0 }, { 1, -1, 0 } };
             case 2: return { { 0, -1, 0 }, { 1, 1, 0 } };
@@ -3065,14 +3141,14 @@ struct Editor : Component, Timer, DragAndDropContainer {
         }
     }
     int lfoSegAt(int i, juce::Point<float> m) const {
-        const auto r = lfoRect(i); if (! r.expanded(0, 6).contains(m)) return -1; const auto n = lfoNodes(i); const float x = (m.x - r.getX()) / r.getWidth();
+        if (! lfoShown(i)) return -1; const auto r = lfoRect(i); if (! r.expanded(0, 6).contains(m)) return -1; const auto n = lfoNodes(i); const float x = (m.x - r.getX()) / r.getWidth();
         for (int k = 0; k + 1 < (int) n.size(); ++k) if (x >= n[(size_t) k].x && x <= n[(size_t) k + 1].x) return std::abs(n[(size_t) k].y - n[(size_t) k + 1].y) > .02f ? k : -1;
         return -1;
     }
     bool anyOverlay() { for (auto* o : overlays()) if (o->isVisible()) return true; return false; }
     void mouseMove(const MouseEvent& e) override {
         hoverStage = page == 0 && ! anyOverlay() ? stageAt(e.position) : -1; hoverLfo = hoverSeg = -1;
-        for (int i = 0; i < 4; ++i) { const int k = lfoSegAt(i, e.position); if (k >= 0) { hoverLfo = i; hoverSeg = k; } }
+        for (int i = 0; i < LFOS; ++i) { const int k = lfoSegAt(i, e.position); if (k >= 0) { hoverLfo = i; hoverSeg = k; } }
         setMouseCursor(hoverStage >= 0 || hoverLfo >= 0 ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
     }
     void mouseExit(const MouseEvent&) override { hoverStage = hoverLfo = hoverSeg = -1; }
@@ -3092,18 +3168,16 @@ updateScope();
                 const float v = jlimit(0.f, 1.f, std::log10(1 + d[bins[(size_t) y]]) * .5f); px.setPixelColour(119, y, paper.interpolatedWith(red, jmin(1.f, v * 2)).interpolatedWith(white, jmax(0.f, v * 2 - 1)));
             }
         }
-        float src[14], fxs[14];
-        for (int k = 0; k < 14; ++k) { src[k] = proc.s.visSrc[k]; fxs[k] = proc.s.visFx[k]; }
+        float src[SRCS], fxs[SRCS];
+        for (int k = 0; k < SRCS; ++k) { src[k] = proc.s.visSrc[k]; fxs[k] = proc.s.visFx[k]; }
         Array<Slider*> live; for (auto* k : knobs) live.add(k); for (auto& k : specEdit.knob) live.add(&k);
         for (auto* slider : live) {
             auto* m = static_cast<Mod<Slider>*>(slider);
             if (m->depth == 0) { m->live = -1; continue; }
-            const float wasLive = m->live, wasReach = m->reach;
-            const int from = proc.s.src[m->index];
-            m->reach = m->depth * (from >= 1 && from <= 4 ? proc.s.v(LFO + (from - 1) * 4 + 3) : 1.f);
+            const float wasLive = m->live, wasReach = m->high - m->low * 3; moveReach(*m);
             const auto* q = proc.s.param[(size_t) m->index];
             m->live = q->convertTo0to1(proc.s.mv(m->index, Shared::isEffect(m->index) ? fxs : src));
-            if (m->isShowing() || m->isVisible()) if (std::abs(m->live - wasLive) > .003f || std::abs(m->reach - wasReach) > .003f) mark(getLocalArea(m, m->getLocalBounds()));
+            if (m->isShowing() || m->isVisible()) if (std::abs(m->live - wasLive) > .003f || std::abs(m->high - m->low * 3 - wasReach) > .003f) mark(getLocalArea(m, m->getLocalBounds()));
         }
         resetFilt.setButtonText(isComb() ? "Tune" : "Reset"); openPreset.setButtonText(proc.presetPath().isEmpty() ? String("Presets") : File(proc.presetPath()).getFileNameWithoutExtension()); auto touched = [this](Component& c) { mark(getLocalArea(&c, c.getLocalBounds())); }; animate(*this, touched);
         if (tipLife > 0 || tipWas > 0) mark({ jlimit(4, 826, tipAt.x - 65) - 3, jmax(4, tipAt.y - 32) - 3, 137, 31 }); tipWas = tipLife > 0 ? 2 : tipWas - 1; tipLife = jmax(0.f, tipLife - 1.f / 30);
@@ -3118,15 +3192,15 @@ updateScope();
         float peak = 0; for (auto& x : proc.ring) peak = jmax(peak, std::abs(x.load(std::memory_order_relaxed))); level = jmax(peak, level * .9f);
         cardGlow.resize(panels.size(), 0.f); const auto mouse = getMouseXYRelative();
         for (size_t i = 0; i < panels.size(); ++i) { const float want = ! open && (panels[i].page < 0 || panels[i].page == page) && panels[i].area.contains(mouse) ? 1.f : 0.f; if (cardGlow[i] == want) continue; cardGlow[i] = std::abs(want - cardGlow[i]) < .04f ? want : cardGlow[i] + (want - cardGlow[i]) * .25f; mark(panels[i].area.expanded(1)); }
-        for (int i = 0; i < 4; ++i) { std::copy(trail[i] + 1, trail[i] + 101, trail[i]); trail[i][100] = proc.s.visLfo[i]; }
+        for (int i = 0; i < LFOS; ++i) { std::copy(trail[i] + 1, trail[i] + 101, trail[i]); trail[i][100] = proc.s.visLfo[i]; }
         updateTypes(false); clock += 1.f / 30;
         if (arming) mark(getLocalBounds());
-        updateCables(); if (filtEdit.isVisible()) { std::copy(d, d + 513, seenSound); if (quiet < 130 || std::abs(proc.s.visRes[filtEdit.k] - wasMorph) > .003f) { wasMorph = proc.s.visRes[filtEdit.k]; mark(filtEdit.getBounds()); } }
+        updateWires(); if (filtEdit.isVisible()) { std::copy(d, d + 513, seenSound); if (quiet < 130 || std::abs(proc.s.visRes[filtEdit.k] - wasMorph) > .003f) { wasMorph = proc.s.visRes[filtEdit.k]; mark(filtEdit.getBounds()); } }
         // the scope and header line rest once it has been silent long enough to scroll clear
         quiet = peak > 1.0e-4f ? 0 : quiet + 1; if (quiet < 130) { lineAt = clock; lineLevel = level; mark({ 698, 6, 248, 40 }); mark({ 0, 49, 960, 4 }); }
         const auto check = [this](int id) { const int64 k = keyOf(id); if (k == drawn[id]) return; drawn[id] = k; mark(areaOf(id)); };
         const bool covered = open && ! specEdit.isVisible();
-        if (! covered) for (int i = 0; i < 4; ++i) { check(i + 1); const float ph = proc.s.visPh[i]; if (std::abs(ph - wasPh[i]) > .002f) { wasPh[i] = ph; mark(areaOf(i + 1)); } }
+        if (! covered) for (int i = 0; i < LFOS; ++i) { if (! lfoShown(i)) continue; check(lfoLayer(i)); const float ph = proc.s.visPh[i]; if (std::abs(ph - wasPh[i]) > .002f) { wasPh[i] = ph; mark(areaOf(lfoLayer(i))); } }
         if (specEdit.isVisible()) { const int64 k = keyOf(19) ^ (specEdit.osc < 3 ? keyOf(7 + specEdit.osc) : 0); if (k != drawn[20]) { drawn[20] = k; mark({ 30, 110, 900, 224 }); } }
         if (! open) {
             if (page == 0) { for (int id = 5; id < 10; ++id) check(id); const float e = proc.s.visEnv[envSel]; if (std::abs(e - wasEnv) > .003f) { wasEnv = e; mark(areaOf(6)); } }
@@ -3145,7 +3219,7 @@ updateScope();
         for (int x = 0; x < 120; ++x) scope[x] = at(from, x);
         float loud = 0; for (float x : scope) loud = jmax(loud, std::abs(x)); if (loud < .001f) std::fill(scope, scope + 120, 0.f);
     }
-    float clock = 0; float trail[4][101] {};
+    float clock = 0; float trail[LFOS][101] {};
     bool isComb() const { const int t = ftype(); return t == 10 || t == 11 || t == 27 || t == 28; }
     void resetFilter() {
         if (isComb()) { setP(fcut(), ftype() == 11 ? 523.251f : 261.626f); setP(FKEY + filtSel, 1); return; } // middle C, following the keys
@@ -3153,7 +3227,7 @@ updateScope();
     }
     void mouseDoubleClick(const MouseEvent& e) override {
         if (page == 0 && stageAt(e.position) >= 0) { setP(CRV + envSel * 3 + stageAt(e.position), 0); return; } // straight again
-        for (int i = 0; i < 4; ++i) { const int k = lfoSegAt(i, e.position); if (k >= 0) { auto n = lfoNodes(i); if ((int) proc.s.v(LFO + i * 4) == 5) { n[(size_t) k].c = 0; proc.setCurve(i, n); } return; } }
+        for (int i = 0; i < LFOS; ++i) { const int k = lfoSegAt(i, e.position); if (k >= 0) { auto n = lfoNodes(i); if ((int) proc.s.v(lfoP(i)) == 5) { n[(size_t) k].c = 0; proc.setCurve(i, n); } return; } }
         if (page == 0 && ftype() != 13 && fRect.contains(e.position)) resetFilter(); }
     void setP(int i, float v) { auto* q = proc.s.param[(size_t) i]; q->setValueNotifyingHost(q->convertTo0to1(v)); }
     int envBase() const { return envSel == 0 ? ENV : envSel == 1 ? ENV + 4 : E3 + (envSel - 2) * 4; }
@@ -3165,7 +3239,7 @@ updateScope();
     }
     void mouseDown(const MouseEvent& e) override {
         drag = 0;
-        for (int i = 0; i < 4; ++i) { const int k = lfoSegAt(i, e.position); if (k >= 0) { drag = 20 + i; hoverLfo = i; hoverSeg = k; bendNodes = lfoNodes(i); bendFrom = bendNodes[(size_t) k].c; return; } }
+        for (int i = 0; i < LFOS; ++i) { const int k = lfoSegAt(i, e.position); if (k >= 0) { drag = 20 + i; hoverLfo = i; hoverSeg = k; bendNodes = lfoNodes(i); bendFrom = bendNodes[(size_t) k].c; return; } }
         if (page == 3 && Rectangle<float>(24, 120, 440, 86).contains(e.position)) { specEdit.open(3); return; }
         if (page == 0) for (int o = 0; o < 3; ++o)
             if (proc.s.kind(o) == 1 && Rectangle<float>(22.f + o * 314, 120, 288, 82).contains(e.position)) { specEdit.open(o); return; }
@@ -3182,7 +3256,7 @@ updateScope();
         const float pull = -e.getDistanceFromDragStartY() / 70.f; // up bows the line up, down bows it down
         if (drag >= 20) {
             if (std::abs(e.getDistanceFromDragStartY()) < 2) return; const int i = drag - 20; auto& a = bendNodes[(size_t) hoverSeg]; const bool rises = bendNodes[(size_t) hoverSeg + 1].y > a.y;
-            a.c = jlimit(-1.f, 1.f, bendFrom + (rises ? -pull : pull) * .5f); proc.setCurve(i, bendNodes); setP(LFO + i * 4, 5); return;
+            a.c = jlimit(-1.f, 1.f, bendFrom + (rises ? -pull : pull) * .5f); proc.setCurve(i, bendNodes); setP(lfoP(i), 5); return;
         }
         if (drag >= 10) { const int k = drag - 10; setP(CRV + envSel * 3 + k, jlimit(-1.f, 1.f, bendFrom + (k == 0 ? -pull : pull))); return; }
         if (drag == 1) {
@@ -3292,31 +3366,31 @@ updateScope();
         Path sc; for (int x = 0; x < 120; ++x) { const float y = 26 - jlimit(-1.f, 1.f, scope[x]) * 18; if (x == 0) sc.startNewSubPath(699, y); else sc.lineTo(699.f + x, y); }
         Graphics::ScopedSaveState save(g); g.reduceClipRegion(698, 6, 122, 40); glow(g, sc, 1.2f);
         }
-        for (int i = 0; i < 4; ++i) {
-            const Rectangle<float> r(26.f + i * 236, 598, 200, 32); const auto area = areaOf(i + 1); if (! g.clipRegionIntersects(area)) continue;
-            const int type = (int) proc.s.v(LFO + i * 4); Graphics::ScopedSaveState save(g); g.reduceClipRegion(area);
+        for (int i = 0; i < LFOS; ++i) {
+            const auto r = lfoRect(i); const int W = (int) r.getWidth(); const auto area = areaOf(lfoLayer(i)); if (! lfoShown(i) || ! g.clipRegionIntersects(area)) continue;
+            const int type = (int) proc.s.v(lfoP(i)); Graphics::ScopedSaveState save(g); g.reduceClipRegion(area);
             if (type > 5) {
                 box(g, r);
-                Path p; for (int x = 0; x <= 100; ++x) { const float y = r.getCentreY() - trail[i][x] * 14, px = r.getX() + x * 1.94f; if (x == 0) p.startNewSubPath(px, y); else p.lineTo(px, y); }
-                under(g, p, r.getX(), r.getX() + 194, r.getY(), r.getBottom()); glow(g, p, 1.5f); dot(g, r.getX() + 194, r.getCentreY() - trail[i][100] * 14, 3); continue;
+                Path p; for (int x = 0; x <= 100; ++x) { const float y = r.getCentreY() - trail[i][x] * 14, px = r.getX() + x * (W - 6) * .01f; if (x == 0) p.startNewSubPath(px, y); else p.lineTo(px, y); }
+                under(g, p, r.getX(), r.getX() + W - 6, r.getY(), r.getBottom()); glow(g, p, 1.5f); dot(g, r.getX() + W - 6, r.getCentreY() - trail[i][100] * 14, 3); continue;
             }
             auto val = [&](float ph) { return type == 5 ? proc.s.curve[i][jlimit(0, 255, int(ph * 255))].load()
                 : type == 4 ? std::sin((std::floor(ph * 8) + 1) * 12.9f) : shape(type, ph); };
-            cached(g, i + 1, keyOf(i + 1), area, [&](Graphics& g) {
+            cached(g, lfoLayer(i), keyOf(lfoLayer(i)), area, [&](Graphics& g) {
             box(g, r); Path path;
-            for (int x = 0; x <= 200; ++x) { const float y = r.getCentreY() - val(x / 201.f) * 14; if (x == 0) path.startNewSubPath(r.getX(), y); else path.lineTo(r.getX() + x, y); }
-            under(g, path, r.getX(), r.getX() + 200, r.getY(), r.getBottom()); glow(g, path, 1.5f); });
+            for (int x = 0; x <= W; ++x) { const float y = r.getCentreY() - val(x / (W + 1.f)) * 14; if (x == 0) path.startNewSubPath(r.getX(), y); else path.lineTo(r.getX() + x, y); }
+            under(g, path, r.getX(), r.getRight(), r.getY(), r.getBottom()); glow(g, path, 1.5f); });
             const float ph = proc.s.visPh[i];
             if (i == hoverLfo && hoverSeg >= 0) { // the line you can grab
                 const auto n = lfoNodes(i); if (hoverSeg + 1 < (int) n.size()) { Path l; const float x0 = n[(size_t) hoverSeg].x, x1 = n[(size_t) hoverSeg + 1].x;
-                    for (int k = 0; k <= 24; ++k) { const float q = x0 + (x1 - x0) * k / 24.f, y = r.getCentreY() - curveAt(n, jlimit(x0 + .001f, x1 - .0005f, q)) * 14, px = r.getX() + q * 200; if (k == 0) l.startNewSubPath(px, y); else l.lineTo(px, y); }
+                    for (int k = 0; k <= 24; ++k) { const float q = x0 + (x1 - x0) * k / 24.f, y = r.getCentreY() - curveAt(n, jlimit(x0 + .001f, x1 - .0005f, q)) * 14, px = r.getX() + q * W; if (k == 0) l.startNewSubPath(px, y); else l.lineTo(px, y); }
                     g.setColour(cyan); g.strokePath(l, PathStrokeType(3.2f, PathStrokeType::curved, PathStrokeType::rounded)); }
             }
             for (int k = 10; k > 0; --k) {
                 const float back = ph - k * .012f; if (back < 0) continue;
-                g.setColour(cyan.withAlpha(.4f * (1 - k / 11.f))); g.fillEllipse(r.getX() + back * 200 - 2, r.getCentreY() - val(back) * 14 - 2, 4, 4);
+                g.setColour(cyan.withAlpha(.4f * (1 - k / 11.f))); g.fillEllipse(r.getX() + back * W - 2, r.getCentreY() - val(back) * 14 - 2, 4, 4);
             }
-            dot(g, r.getX() + ph * 200, r.getCentreY() - val(ph) * 14, 3);
+            dot(g, r.getX() + ph * W, r.getCentreY() - val(ph) * 14, 3);
         }
         if (page == 1) fxGraphics(g);
         if (page == 3) cached(g, 19, keyOf(19), areaOf(19), [&](Graphics& g) {
@@ -3370,7 +3444,7 @@ updateScope();
     bool framed(const Panel& pn) const { // tabbed cards share one frame
         if (pn.title.isEmpty() || (pn.page >= 0 && pn.page != page)) return false; return &pn == panels.data() || (&pn - 1)->area != pn.area || (&pn - 1)->page != pn.page;
     }
-    static void title(Graphics& g, const Panel& pn, float lit) { g.setFont(Font(FontOptions(11.5f, Font::bold))); g.setColour(grey.interpolatedWith(white, .45f + lit * .55f)); g.drawText(pn.title.toUpperCase(), pn.area.getX() + 19, pn.area.getY() + 6, 180, 18, Justification::centredLeft); }
+    static void title(Graphics& g, const Panel& pn, float lit) { if (pn.title.startsWith("LFO")) return; g.setFont(Font(FontOptions(11.5f, Font::bold))); g.setColour(grey.interpolatedWith(white, .45f + lit * .55f)); g.drawText(pn.title.toUpperCase(), pn.area.getX() + 19, pn.area.getY() + 6, 180, 18, Justification::centredLeft); }
     void paintAll(Graphics& g) {
 cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
             g.setGradientFill(ColourGradient(Colour(0xffd3d6db), 480, 0, Colour(0xffb2b6bd), 480, 700, true)); g.fillAll();
@@ -3383,7 +3457,7 @@ cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
                 g.setGradientFill(ColourGradient(card.brighter(.3f), 0, area.getY(), card.darker(.035f), 0, area.getBottom(), false)); g.fillRoundedRectangle(area, 10);
                 g.setColour(pale); g.drawRoundedRectangle(area.reduced(.5f), 10, 1);
                 g.setGradientFill(ColourGradient(white.withAlpha(.1f), area.getCentreX(), 0, white.withAlpha(0.f), area.getX() + 12, 0, true)); g.fillRect(pn.area.getX() + 12, pn.area.getY() + 1, pn.area.getWidth() - 24, 1);
-                dot(g, area.getX() + 12, area.getY() + 15, 2); title(g, pn, 0);
+                if (! pn.title.startsWith("LFO")) dot(g, area.getX() + 12, area.getY() + 15, 2); title(g, pn, 0);
             }
         });
         if (g.clipRegionIntersects({ 0, 48, 960, 5 })) {
@@ -3401,7 +3475,7 @@ cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
         extras(g);
         if (page != 0) return;
         const auto offLabel = [&](int o) { // oscillators at zero level are dimmed so you can see what is making sound
-            const float x0 = 22.f + o * 314; if (! g.clipRegionIntersects(areaOf(7 + o)) || proc.s.v(oscBase(o) + 7) > .001f || proc.s.src[oscBase(o) + 7].load() > 0) return;
+            const float x0 = 22.f + o * 314; if (! g.clipRegionIntersects(areaOf(7 + o)) || proc.s.v(oscBase(o) + 7) > .001f || proc.s.isRouted(oscBase(o) + 7)) return;
             g.setColour(card.withAlpha(.6f)); g.fillRoundedRectangle(x0, 120, 288, 82, 8);
             g.setColour(grey); g.setFont(10.f); g.drawText("OFF: turn up Level", (int) x0 + 150, 186, 132, 13, Justification::centredRight);
         };
