@@ -1726,9 +1726,23 @@ struct Crimson : AudioProcessor {
     }
 };
 
-static const Colour // light theme. The names are roles: red = main accent (red), cyan = deep accent (dark red), onRed = text on red,
-    // white = strongest text, ink = text, grey = quiet text, paper = display background, pale = lines
-    red(0xffd92b3c), white(0xff17181b), paper(0xffcdd0d5), pale(0xffb3b7be), ink(0xff26282d), grey(0xff5a5e67), card(0xffe8eaed), cyan(0xffa01225), onRed(0xffffffff);
+// ---- skins ----
+// The names are roles, whatever the skin: red = main accent, cyan = deep accent, onRed = text on the accent, wireRed = connection lines,
+// white = strongest text, ink = text, grey = quiet text, paper = display background, pale = lines, card = panels
+static Colour red, white, paper, pale, ink, grey, card, cyan, onRed, wireRed, wireDeep;
+struct Skin { const char* name; uint32 accent, deep, onAccent, wire, wireDeep; float hue, tint; };
+static const std::array<Skin, 4>& skins() {
+    static const std::array<Skin, 4> all { { { "Red", 0xffd92b3c, 0xffa01225, 0xffffffff, 0xffd92b3c, 0xff7d1a40, 0, 0 }, { "Blue", 0xff2a6fe0, 0xff123f9c, 0xffffffff, 0xff2a6fe0, 0xff1c2f7a, .605f, .085f },
+        { "Yellow", 0xfff2b200, 0xff8f5c00, 0xff2b2000, 0xffc98a00, 0xff7a4a00, .125f, .075f }, { "Green", 0xff1f9e58, 0xff0c5f35, 0xffffffff, 0xff1f9e58, 0xff0e5a4a, .395f, .075f } } }; return all;
+}
+static int skinNow = 0;
+static Colour tint(uint32 argb) { const Colour c(argb); const auto& k = skins()[(size_t) skinNow]; return k.tint <= 0 ? c : Colour::fromHSV(k.hue, k.tint + (1 - c.getBrightness()) * k.tint * 1.6f, c.getBrightness(), c.getFloatAlpha()); }
+static void setSkin(int i) {
+    skinNow = jlimit(0, (int) skins().size() - 1, i); const auto& k = skins()[(size_t) skinNow];
+    red = Colour(k.accent); cyan = Colour(k.deep); onRed = Colour(k.onAccent); wireRed = Colour(k.wire); wireDeep = Colour(k.wireDeep);
+    white = tint(0xff17181b); paper = tint(0xffcdd0d5); pale = tint(0xffb3b7be); ink = tint(0xff26282d); grey = tint(0xff5a5e67); card = tint(0xffe8eaed);
+}
+static const bool skinReady = (setSkin(0), true);
 static void glow(Graphics& g, const Path& p, float w = 2) {
     const auto round = [](float x) { return PathStrokeType(x, PathStrokeType::curved, PathStrokeType::rounded); };
     const auto soft = [](float x) { return PathStrokeType(x, PathStrokeType::beveled, PathStrokeType::rounded); };
@@ -1779,7 +1793,7 @@ struct Flat : LookAndFeel_V4 {
         setColour(ComboBox::outlineColourId, pale); setColour(ComboBox::arrowColourId, red);
         setColour(PopupMenu::backgroundColourId, card); setColour(PopupMenu::textColourId, ink);
         setColour(PopupMenu::headerTextColourId, cyan); setColour(PopupMenu::highlightedBackgroundColourId, red); setColour(PopupMenu::highlightedTextColourId, onRed);
-        setColour(TooltipWindow::backgroundColourId, Colour(0xffffffff)); setColour(TooltipWindow::textColourId, ink); setColour(TooltipWindow::outlineColourId, red.withAlpha(.5f));
+        setColour(TooltipWindow::backgroundColourId, tint(0xffffffff)); setColour(TooltipWindow::textColourId, ink); setColour(TooltipWindow::outlineColourId, red.withAlpha(.5f));
         setColour(TextButton::buttonColourId, paper); setColour(TextButton::textColourOffId, ink);
     }
     void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& sl) override {
@@ -1794,7 +1808,7 @@ struct Flat : LookAndFeel_V4 {
             g.fillEllipse(cx - r * 1.35f, cy - r * 1.35f, r * 2.7f, r * 2.7f);
         }
         if (pos > .002f) glow(g, value, 2.4f + hv * .7f);
-        g.setGradientFill(ColourGradient(Colour(0xfffafbfc), cx, cy - in, Colour(0xffc3c7cd).brighter(hv * .1f), cx, cy + in, false));
+        g.setGradientFill(ColourGradient(tint(0xfffafbfc), cx, cy - in, tint(0xffc3c7cd).brighter(hv * .1f), cx, cy + in, false));
         g.fillEllipse(cx - in, cy - in, in * 2, in * 2);
         g.setColour(white.withAlpha(.16f)); g.drawEllipse(cx - in, cy - in, in * 2, in * 2, 1);
         g.setColour(white);
@@ -1802,7 +1816,7 @@ struct Flat : LookAndFeel_V4 {
     }
     void drawComboBox(Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& box) override {
         const float hv = prop(box, hovId); const auto r = Rectangle<float>((float) w, (float) h).reduced(.5f);
-        g.setGradientFill(ColourGradient(Colour(0xfff6f7f9), 0, 0, Colour(0xffdcdfe3), 0, (float) h, false)); g.fillRoundedRectangle(r, 6);
+        g.setGradientFill(ColourGradient(tint(0xfff6f7f9), 0, 0, tint(0xffdcdfe3), 0, (float) h, false)); g.fillRoundedRectangle(r, 6);
         g.setColour(box.findColour(ComboBox::outlineColourId).interpolatedWith(red, hv * .75f)); g.drawRoundedRectangle(r, 6, 1);
         Path p; const float x = w - 12.f, y = h * .5f + hv;
         p.startNewSubPath(x - 3.5f, y - 1.8f); p.lineTo(x, y + 1.8f); p.lineTo(x + 3.5f, y - 1.8f);
@@ -1812,12 +1826,12 @@ struct Flat : LookAndFeel_V4 {
     Font getTextButtonFont(TextButton&, int h) override { return Font(FontOptions(jmin(12.f, h * .62f), Font::bold)); }
     Font getPopupMenuFont() override { return Font(FontOptions(14.f)); }
     void drawPopupMenuBackground(Graphics& g, int w, int h) override {
-        g.fillAll(Colour(0xfff1f2f4)); g.setColour(red.withAlpha(.5f)); g.drawRect(0, 0, w, h, 1);
+        g.fillAll(tint(0xfff1f2f4)); g.setColour(red.withAlpha(.5f)); g.drawRect(0, 0, w, h, 1);
     }
     void drawButtonBackground(Graphics& g, Button& b, const Colour& c, bool, bool down) override {
         const float hv = prop(b, hovId); if (c.isTransparent()) { if (hv > .01f) { g.setColour(white.withAlpha(hv * .07f)); g.fillRoundedRectangle(b.getLocalBounds().toFloat(), 6); } return; }
         const auto r = b.getLocalBounds().toFloat().reduced(down ? 1.5f : .5f); const bool lit = c == red;
-        const Colour base = lit ? red : Colour(0xffe3e5e9);
+        const Colour base = lit ? red : tint(0xffe3e5e9);
         g.setGradientFill(ColourGradient(base.brighter(.12f + hv * .2f), 0, 0, base.darker(lit ? .08f : .07f), 0, r.getBottom(), false)); g.fillRoundedRectangle(r, 5);
         g.setColour((lit ? cyan : pale).interpolatedWith(cyan, hv).withAlpha(lit ? .6f : .5f + hv * .5f)); g.drawRoundedRectangle(r, 5, 1);
     }
@@ -1907,7 +1921,7 @@ struct Overlay : Component {
     void show(int o) { osc = o; appear(*this); toFront(false); repaint(); }
     RangedAudioParameter* param() const { return proc.s.param[(size_t) oscBase(osc)]; }
     void frame(Graphics& g, const String& title) {
-        g.setColour(Colour(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12);
+        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12);
         g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
         g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold)));
         g.drawText(title + (osc == 3 ? String("Spectral") : "Oscillator " + String::charToString((juce_wchar) ('A' + osc))), 22, 14, 400, 26, Justification::centredLeft);
@@ -2051,7 +2065,7 @@ struct PresetBrowser : Overlay, Timer {
     PresetBrowser(Crimson& c) : Overlay(c) {
         for (auto* b : { &action, &newBank, &bringIn, &folder }) addAndMakeVisible(b); addAndMakeVisible(name);
         name.setFont(Font(FontOptions(14.f))); name.setInputRestrictions(60); name.setIndents(9, 6); name.setSelectAllWhenFocused(true); name.setEscapeAndReturnKeysConsumed(true);
-        name.setColour(TextEditor::backgroundColourId, Colour(0xfffafbfc)); name.setColour(TextEditor::textColourId, white); name.setColour(TextEditor::outlineColourId, pale); name.setColour(TextEditor::focusedOutlineColourId, red); name.setColour(TextEditor::highlightColourId, red.withAlpha(.3f)); name.setColour(TextEditor::highlightedTextColourId, white); name.setColour(CaretComponent::caretColourId, red);
+        name.setColour(TextEditor::backgroundColourId, tint(0xfffafbfc)); name.setColour(TextEditor::textColourId, white); name.setColour(TextEditor::outlineColourId, pale); name.setColour(TextEditor::focusedOutlineColourId, red); name.setColour(TextEditor::highlightColourId, red.withAlpha(.3f)); name.setColour(TextEditor::highlightedTextColourId, white); name.setColour(CaretComponent::caretColourId, red);
         name.onReturnKey = [this] { commit(); }; name.onEscapeKey = [this] { setMode(0); }; name.onTextChange = [this] { refreshAction(); };
         action.onClick = [this] { commit(); }; newBank.onClick = [this] { setMode(mode == 2 ? 0 : 2); };
         folder.onClick = [] { Crimson::presetRoot().revealToUser(); };
@@ -2126,7 +2140,7 @@ struct PresetBrowser : Overlay, Timer {
     }
     static void barAt(Graphics& g, float x, int total, int pos) { if (total <= 13) return; const float h = 464, thumb = jmax(28.f, h * 13 / total), y = 58 + (h - thumb) * pos / float(total - 13); g.setColour(pale.withAlpha(.6f)); g.fillRoundedRectangle(x, 58, 5, h, 2.5f); g.setColour(red); g.fillRoundedRectangle(x, y, 5, thumb, 2.5f); }
     void paint(Graphics& g) override {
-        g.setColour(Colour(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
+        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
         g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold))); g.drawText("Presets", 22, 14, 200, 26, Justification::centredLeft);
         g.setColour(cyan); g.setFont(13.f); g.drawText(note, 226, 14, 300, 26, Justification::centredLeft);
         for (int i = bankScroll; i < jmin((int) banks.size(), bankScroll + 13); ++i) {
@@ -2273,7 +2287,7 @@ struct FilterEditor : Component {
         p.startNewSubPath(area.getX(), at(0).y); p.lineTo(at(0)); for (int i = 0; i + 1 < BANDS; ++i) { const auto a = at(i), b = at(i + 1); const float lo = jmin(a.y, b.y), hi = jmax(a.y, b.y); p.cubicTo({ a.x + (b.x - a.x) / 3, jlimit(lo, hi, a.y + (b.y - at(i - 1).y) / 6) }, { b.x - (b.x - a.x) / 3, jlimit(lo, hi, b.y - (at(i + 2).y - a.y) / 6) }, b); } p.lineTo(area.getRight(), at(BANDS - 1).y); return p;
     }
     void paint(Graphics& g) override {
-        g.setColour(Colour(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
+        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
         g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold))); g.drawText("Draw filter " + String(k + 1), 22, 14, 160, 26, Justification::centredLeft);
         const float morph = proc.s.visRes[k].load(); g.setFont(12.f); g.setColour(grey); // where Reso sits between the two shapes
         g.drawText("A", 196, 14, 12, 26, Justification::centred); g.drawText("B", 310, 14, 12, 26, Justification::centred); g.setColour(pale); g.fillRoundedRectangle(212, 25, 94, 4, 2); g.setColour(red); g.fillRoundedRectangle(212, 25, 94 * morph, 4, 2); dot(g, 212 + 94 * morph, 27, 3);
@@ -2292,7 +2306,7 @@ struct FilterEditor : Component {
         const Path main = curve(side); under(g, main, area.getX(), area.getRight(), area.getY(), area.getBottom()); glow(g, main, 2.6f);
         if (heard.size() > 1) { Path p; for (size_t i = 0; i < heard.size(); ++i) { const float y = area.getBottom() - jlimit(0.f, 1.f, (20 * std::log10(heard[i] + 1.0e-5f) + 48) / 60) * area.getHeight(), x = area.getX() + i * area.getWidth() / (heard.size() - 1); if (i == 0) p.startNewSubPath(x, y); else p.lineTo(x, y); } g.setColour(white.withAlpha(.55f)); g.strokePath(p, PathStrokeType(1.1f)); }
         if (over >= 0) { g.setColour(white.withAlpha(.12f)); g.drawVerticalLine((int) px((float) over), area.getY(), area.getBottom()); dot(g, px((float) over), area.getBottom() - now(side)[over].load() * area.getHeight(), 4); }
-        g.setColour(grey); g.setFont(11.f); g.drawText("Red: your drawing.  Thin dark line: what you'll hear.  Grey: the other shape", area.reduced(12, 8), Justification::bottomRight);
+        g.setColour(grey); g.setFont(11.f); g.drawText("Coloured: your drawing.  Thin dark line: what you'll hear.  Grey: the other shape", area.reduced(12, 8), Justification::bottomRight);
     }
 };
 
@@ -2576,11 +2590,12 @@ struct Manual : Component {
         { "Matrix", "Lists every connection. Click the source to change it, click the direction to switch it, drag the bar to set the amount, and click x to remove it.\nShape redraws the movement on its way to the target. Drag the little graph up or down to bend it, or click it for steps, S curves, hills and your own drawing." },
         { "Effects", "The bar at the top is the order your sound goes through. Drag an effect to move it, or click it to switch it off.\nTurn up Mix to hear most effects. The compressor uses Amount. For bitcrushing, turn Bits down or Crush up on the distortion.\nLow cut and High cut on the delay and reverb choose which part of the sound goes into them. The dry sound is not changed.\nColour moves harmonics onto the notes of a chord or scale, for bright, musical basses. Lows under From stay untouched, Ring lets notes sustain, and Follow takes its key from what you play.\nTry the Spring reverb with short, sharp sounds." },
         { "Arp and extras", "ARP holds the arpeggiator, glide and voice settings. Poly plays chords with a separate volume envelope for every note, Mono plays one note, and Legato slides between held notes without restarting. Pick a direction, then set the speed or a tempo sync.\nEXTRA holds a fourth, spectral oscillator, a simple sample layer, and the sub and noise." },
+        { "Skins", "The four coloured dots under the CRIMSON name change the look: red, blue, yellow or green. Your choice is remembered for next time and never changes your sounds." },
         { "Tips", "If a sound crackles, lower Unison, use fewer Draw filters, or raise the buffer size in your music software.\nIf a modulated knob will not move, it may already be at the end of its range.\nIf there is no sound, check that an oscillator's Level, the Cutoff and Gain are up." } };
         int y = 0, k = 0;
         for (auto& p : sections) {
             AttributedString a; a.setLineSpacing(5);
-            a.append(String(p.first) + "\n", Font(FontOptions(18.f, Font::bold)), white); a.append(p.second, Font(FontOptions(14.f)), Colour(0xff3a3d44));
+            a.append(String(p.first) + "\n", Font(FontOptions(18.f, Font::bold)), white); a.append(p.second, Font(FontOptions(14.f)), tint(0xff3a3d44));
             TextLayout t; t.createLayout(a, 700); content.text.push_back(t); content.tops.push_back(y);
             auto* link = links.add(new TextButton(p.first)); addAndMakeVisible(link); link->setBounds(12, 40 + k * 34, 150, 27);
             link->onClick = [this, y] { view.setViewPosition(0, y); };
@@ -2624,15 +2639,23 @@ struct Chain : Component { // drag to reorder, click to switch on or off
 };
 struct Shade : Component {
     std::function<void()> onClick;
-    void paint(Graphics& g) override { g.fillAll(Colour(0xff33363c)); }
+    void paint(Graphics& g) override { g.fillAll(tint(0xff33363c)); }
     void mouseDown(const MouseEvent&) override { onClick(); }
+};
+struct Swatch : Button { // a skin's colour; click to wear it
+    int skin = 0; Swatch() : Button("") {}
+    void paintButton(Graphics& g, bool over, bool) override {
+        const bool on = skin == skinNow; const auto c = getLocalBounds().toFloat().getCentre(); const float r = on || over ? 4.6f : 3.8f; const Colour col(skins()[(size_t) skin].accent);
+        g.setGradientFill(ColourGradient(col.brighter(.15f), 0, c.y - r, col.darker(.12f), 0, c.y + r, false)); g.fillEllipse(Rectangle<float>(r * 2, r * 2).withCentre(c));
+        if (on) { g.setColour(ink); g.drawEllipse(Rectangle<float>(13, 13).withCentre(c), 1.2f); }
+    }
 };
 struct Editor : Component, Timer, DragAndDropContainer {
     String tip; float tipLife = 0; juce::Point<int> tipAt;
     // ---- soft, see-through lines from each source to everything it moves ----
     struct Wire { std::vector<juce::Point<float>> pts; int src = 0, id = 0, to = 0; }; // id: the route, or ROUTES + n for an LFO's own Target
     std::vector<Wire> wires; std::vector<std::pair<int, Component*>> targets; int64 wireKey = 0; float focus = 0; int focusSrc = 0, focusTo = -1, dragSrc = 0;
-    static Colour wireColour(int r) { return lfoOf(r) >= 0 ? red : r <= 8 ? Colour(0xff3d4a60) : r == 9 || r >= 13 ? Colour(0xff7d1a40) : Colour(0xff6b7280); }
+    static Colour wireColour(int r) { return lfoOf(r) >= 0 ? wireRed : r <= 8 ? Colour(0xff3d4a60) : r == 9 || r >= 13 ? wireDeep : Colour(0xff6b7280); }
     juce::Rectangle<float> anchor(int r) const {
         if (const int l = lfoOf(r); l >= 0) return lfoTab[l].getBounds().toFloat(); if (r <= 8) return handle[r - 1].getBounds().toFloat();
         if (r == 9 || r >= 13) return (page == 0 ? envTab[r == 9 ? 1 : r - 11] : tab[0]).getBounds().toFloat(); // off the SYNTH page, envelopes start from its tab
@@ -2698,7 +2721,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
         paintWires(g);
         if (tipLife <= 0) return;
         const float a = jmin(1.f, tipLife * 2); const Rectangle<float> r(jlimit(4.f, 826.f, tipAt.x - 65.f), jmax(4.f, tipAt.y - 32.f), 130, 24);
-        g.setColour(Colour(0xffffffff).withAlpha(a)); g.fillRoundedRectangle(r, 6); g.setColour(cyan.withAlpha(a * .8f)); g.drawRoundedRectangle(r, 6, 1);
+        g.setColour(tint(0xffffffff).withAlpha(a)); g.fillRoundedRectangle(r, 6); g.setColour(cyan.withAlpha(a * .8f)); g.drawRoundedRectangle(r, 6, 1);
         g.setColour(white.withAlpha(a)); g.setFont(13.f); g.drawText(tip, r, Justification::centred);
     }
     TooltipWindow tooltips { this, 650 }; Manual manual; float tabW = 44;
@@ -2709,7 +2732,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
     OwnedArray<Slider> knobs; OwnedArray<ComboBox> boxes; OwnedArray<Label> labels;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa;
     OwnedArray<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
-    TextButton tab[6], load[3], fTab[3], draw[3], savePreset, openPreset, initButton; DragHandle handle[9], lfoTab[LFOS]; int lfoSel[3] {}; Array<Component*> lfoComps[LFOS]; CurveEditor curve; Browser browser; PresetBrowser presets; TextButton prevPreset, nextPreset; WaveEditor wtEdit; FilterEditor filtEdit; SpectralEditor specEdit; TextButton drawFilt, resetFilt;
+    TextButton tab[6], load[3], fTab[3], draw[3], savePreset, openPreset, initButton; Swatch swatch[4]; DragHandle handle[9], lfoTab[LFOS]; int lfoSel[3] {}; Array<Component*> lfoComps[LFOS]; CurveEditor curve; Browser browser; PresetBrowser presets; TextButton prevPreset, nextPreset; WaveEditor wtEdit; FilterEditor filtEdit; SpectralEditor specEdit; TextButton drawFilt, resetFilt;
     std::unique_ptr<FileChooser> chooser; MidiKeyboardComponent kb;
 
     Editor(Crimson& c) : chainBar(c), matrix(c), proc(c), curve(c), browser(c), presets(c), wtEdit(c), filtEdit(c), specEdit(c), kb(c.keys, MidiKeyboardComponent::horizontalKeyboard) {
@@ -2838,6 +2861,7 @@ struct Editor : Component, Timer, DragAndDropContainer {
             handle[i].lfo = i + 1; handle[i].setButtonText(i < 8 ? "M" + String(i - 3) : String("DRAG")); add(&handle[i], i < 8 ? -1 : 0);
             if (i < 8) handle[i].setBounds(142 + (i - 4) * 41, 36, 34, 13); else handle[i].setBounds(878, 309, 60, 19);
         }
+        for (int i = 0; i < (int) skins().size(); ++i) { swatch[i].skin = i; swatch[i].setTooltip(String(skins()[(size_t) i].name) + " skin"); add(&swatch[i], -1); swatch[i].setBounds(13 + i * 18, 34, 16, 15); swatch[i].onClick = [i] { if (i != skinNow) setSkin(i); }; }
         savePreset.setButtonText("Save"); prevPreset.setButtonText("<"); nextPreset.setButtonText(">"); initButton.setButtonText("Init");
         for (auto* b : { &openPreset, &savePreset, &prevPreset, &nextPreset, &initButton }) add(b, -1);
         prevPreset.setBounds(542, 5, 17, 23); openPreset.setBounds(560, 5, 79, 23); nextPreset.setBounds(640, 5, 17, 23); savePreset.setBounds(542, 31, 56, 16); initButton.setBounds(601, 31, 56, 16);
@@ -2869,10 +2893,10 @@ struct Editor : Component, Timer, DragAndDropContainer {
         }
         tab[0].setToggleState(true, dontSendNotification);
         kb.setColour(MidiKeyboardComponent::keyDownOverlayColourId, red);
-        kb.setColour(MidiKeyboardComponent::whiteNoteColourId, Colour(0xfff4f5f7));
-        kb.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, red.withAlpha(.35f)); kb.setColour(MidiKeyboardComponent::keySeparatorLineColourId, Colour(0xffa4a8b0));
+        kb.setColour(MidiKeyboardComponent::whiteNoteColourId, tint(0xfff4f5f7));
+        kb.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, red.withAlpha(.35f)); kb.setColour(MidiKeyboardComponent::keySeparatorLineColourId, tint(0xffa4a8b0));
         kb.setColour(MidiKeyboardComponent::shadowColourId, Colours::transparentBlack);
-        kb.setColour(MidiKeyboardComponent::blackNoteColourId, Colour(0xff2c2e34));
+        kb.setColour(MidiKeyboardComponent::blackNoteColourId, tint(0xff2c2e34));
         add(&kb, -1); kb.setBounds(12, 718, 936, 48);
         addChildComponent(presets); presets.setBounds(60, 66, 840, 600); addChildComponent(browser); browser.setBounds(60, 66, 840, 600); addChildComponent(wtEdit); wtEdit.setBounds(60, 66, 840, 600);
         browser.onEdit = [this](int o) { wtEdit.open(o); };
@@ -3447,9 +3471,9 @@ updateScope();
     static void title(Graphics& g, const Panel& pn, float lit) { if (pn.title.startsWith("LFO")) return; g.setFont(Font(FontOptions(11.5f, Font::bold))); g.setColour(grey.interpolatedWith(white, .45f + lit * .55f)); g.drawText(pn.title.toUpperCase(), pn.area.getX() + 19, pn.area.getY() + 6, 180, 18, Justification::centredLeft); }
     void paintAll(Graphics& g) {
 cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
-            g.setGradientFill(ColourGradient(Colour(0xffd3d6db), 480, 0, Colour(0xffb2b6bd), 480, 700, true)); g.fillAll();
-            g.setGradientFill(ColourGradient(Colour(0xfff0f1f4), 0, 0, Colour(0xffd9dce1), 0, 52, false)); g.fillRect(0, 0, getWidth(), 52);
-            g.setGradientFill(ColourGradient(white, 14, 0, cyan, 134, 0, false)); g.setFont(Font(FontOptions(22.f, Font::bold))); g.drawText("CRIMSON", 14, 0, 124, 52, Justification::centredLeft);
+            g.setGradientFill(ColourGradient(tint(0xffd3d6db), 480, 0, tint(0xffb2b6bd), 480, 700, true)); g.fillAll();
+            g.setGradientFill(ColourGradient(tint(0xfff0f1f4), 0, 0, tint(0xffd9dce1), 0, 52, false)); g.fillRect(0, 0, getWidth(), 52);
+            g.setGradientFill(ColourGradient(white, 14, 0, cyan, 134, 0, false)); g.setFont(Font(FontOptions(22.f, Font::bold))); g.drawText("CRIMSON", 14, 0, 124, 38, Justification::centredLeft);
             g.setColour(grey); g.setFont(10.f); g.drawText("GAIN", 658, 36, 38, 12, Justification::centred);
             for (auto& pn : panels) {
                 if (! framed(pn)) continue; const auto area = pn.area.toFloat();
@@ -3525,34 +3549,43 @@ cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
     }
 };
 // resizable window: scales the whole interface and remembers its size
-struct MainView : AudioProcessorEditor {
-    Crimson& proc; Editor ui; bool ready = false;
+struct MainView : AudioProcessorEditor, private Timer {
+    Crimson& proc; std::unique_ptr<Editor> ui; int wearing = 0; bool ready = false;
     static PropertiesFile::Options options() {
         PropertiesFile::Options o;
         o.applicationName = "Crimson"; o.folderName = "Crimson"; o.filenameSuffix = ".settings"; o.osxLibrarySubFolder = "Application Support";
         return o;
     }
-    MainView(Crimson& c) : AudioProcessorEditor(c), proc(c), ui(c) {
+    MainView(Crimson& c) : AudioProcessorEditor(c), proc(c) {
+        static bool loaded = false; if (! loaded) { PropertiesFile file(options()); setSkin(file.getIntValue("skin", 0)); loaded = true; }
+        wearing = skinNow; ui = std::make_unique<Editor>(c);
         // read the saved size first: setting the limits below resizes the window
         int w = proc.uiWidth;
         if (w == 0) { PropertiesFile file(options()); w = file.getIntValue("width", 960); }
-        if (proc.uiLines < 0) { PropertiesFile file(options()); proc.uiLines = jlimit(0, 2, file.getIntValue("lines", 0)); } ui.matrix.nameLines();
+        if (proc.uiLines < 0) { PropertiesFile file(options()); proc.uiLines = jlimit(0, 2, file.getIntValue("lines", 0)); } ui->matrix.nameLines();
         w = jlimit(640, 1920, w);
-        addAndMakeVisible(ui);
+        addAndMakeVisible(*ui);
         setResizable(true, true);
         setResizeLimits(640, 515, 1920, 1544);
         getConstrainer()->setFixedAspectRatio(960.0 / 772.0);
         ready = true;
-        setSize(w, roundToInt(w * 772.0 / 960.0));
+        setSize(w, roundToInt(w * 772.0 / 960.0)); startTimerHz(15);
+    }
+    void timerCallback() override { // the skin is shared, so every open Crimson window changes together
+        if (wearing == skinNow || ui->isDragAndDropActive()) return; wearing = skinNow;
+        { PropertiesFile file(options()); file.setValue("skin", skinNow); file.saveIfNeeded(); }
+        const int page = ui->page, env = ui->envSel, filt = ui->filtSel; int lfo[3]; std::copy(ui->lfoSel, ui->lfoSel + 3, lfo);
+        ui.reset(); ui = std::make_unique<Editor>(proc); std::copy(lfo, lfo + 3, ui->lfoSel); ui->envSel = env; ui->filtSel = filt; ui->showLfos(); ui->showPage(page); ui->matrix.nameLines();
+        addAndMakeVisible(*ui); resized(); repaint();
     }
     ~MainView() override {
         PropertiesFile file(options());
-        file.setValue("width", proc.uiWidth); file.setValue("lines", jmax(0, proc.uiLines));
+        file.setValue("width", proc.uiWidth); file.setValue("lines", jmax(0, proc.uiLines)); file.setValue("skin", skinNow);
         file.saveIfNeeded();
     }
     void paint(Graphics& g) override { g.fillAll(paper); }
     void resized() override {
-        ui.setTransform(AffineTransform::scale(getWidth() / 960.f, getHeight() / 772.f));
+        if (ui == nullptr) return; ui->setTransform(AffineTransform::scale(getWidth() / 960.f, getHeight() / 772.f));
         if (ready) proc.uiWidth = getWidth();
     }
 };
