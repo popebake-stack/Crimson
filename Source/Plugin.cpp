@@ -10,9 +10,10 @@ using namespace juce;
  #define CRIMSON_FX 0
 #endif
 static constexpr bool FXONLY = CRIMSON_FX != 0; static constexpr int HIGH = FXONLY ? 720 : 772; // the window's height; the effect has no keyboard
-enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, PHASER, COMP, FDRIVE, GLIDE, MACRO, AMODE=MACRO+4, ARATE, AOCT, AGATE, SYNC, LMODE=SYNC+4, ASYNC=LMODE+4, F2TYPE, F2CUT, DTYPE, FLANGE, SLVL, SSEMI, E3, OC=E3+8, F2RES=OC+8, F3TYPE, F3CUT, F3RES, F1OUT, F2OUT, RA, RB, RC, RSUB, RSMP, XMIX, XTONE, CRATE, CDEPTH, CFB, FRATE, FDEPTH, FFB, PRATE, PDEPTH, PFB, PFREQ, DSYNC, DMODE, DDAMP, VSIZE, VDAMP, VWIDTH, CRATIO, CATK, CREL, EQLO, EQHI, SWIDTH, OD, RD=OD+8, TYPE, SPM=TYPE+3, FKEY=SPM+3, FVEL=FKEY+3, SM2=FVEL+3, SA2=SM2+4, SSC=SA2+4, SNO=SSC+4, FINE=SNO+4, TMODE=FINE+4, RDEN=TMODE+4, RSRC=RDEN+4, DLO=RSRC+4, DHI, VTYPE, VLO, VHI, FE2, FE3, XBITS, XDOWN, CTYPE, CWID, FLTYPE, FMAN, PTYPE, KTYPE, KMIX, EQMID, EQMF, POLY, VOICES, CRV, HMIX=CRV+12, HTUNE, HFROM, HRING, HTILT, HKEY, HSCALE, LFO5, SYNC5=LFO5+8, MODE5=SYNC5+2, SST=MODE5+2, SEN=SST+4, SLP=SEN+4, SLO=SLP+4, SHI=SLO+4, STM=SHI+4, SMX=STM+4, WET=SMX+4, SON=WET+CRIMSON_FX, SAMT, NUM }; // WET only exists in the effect, so always check FXONLY before using it
+enum { OSC=0, SUB=16, NOISE, FTYPE, CUT, RES, FENV, ENV=22, LFO=30, DRIVE=46, CHORUS, DMIX, DTIME, DFB, VERB, GAIN, PHASER, COMP, FDRIVE, GLIDE, MACRO, AMODE=MACRO+4, ARATE, AOCT, AGATE, SYNC, LMODE=SYNC+4, ASYNC=LMODE+4, F2TYPE, F2CUT, DTYPE, FLANGE, SLVL, SSEMI, E3, OC=E3+8, F2RES=OC+8, F3TYPE, F3CUT, F3RES, F1OUT, F2OUT, RA, RB, RC, RSUB, RSMP, XMIX, XTONE, CRATE, CDEPTH, CFB, FRATE, FDEPTH, FFB, PRATE, PDEPTH, PFB, PFREQ, DSYNC, DMODE, DDAMP, VSIZE, VDAMP, VWIDTH, CRATIO, CATK, CREL, EQLO, EQHI, SWIDTH, OD, RD=OD+8, TYPE, SPM=TYPE+3, FKEY=SPM+3, FVEL=FKEY+3, SM2=FVEL+3, SA2=SM2+4, SSC=SA2+4, SNO=SSC+4, FINE=SNO+4, TMODE=FINE+4, RDEN=TMODE+4, RSRC=RDEN+4, DLO=RSRC+4, DHI, VTYPE, VLO, VHI, FE2, FE3, XBITS, XDOWN, CTYPE, CWID, FLTYPE, FMAN, PTYPE, KTYPE, KMIX, EQMID, EQMF, POLY, VOICES, CRV, HMIX=CRV+12, HTUNE, HFROM, HRING, HTILT, HKEY, HSCALE, LFO5, SYNC5=LFO5+8, MODE5=SYNC5+2, SST=MODE5+2, SEN=SST+4, SLP=SEN+4, SLO=SLP+4, SHI=SLO+4, STM=SHI+4, SMX=STM+4, WET=SMX+4, SON=WET+CRIMSON_FX, SAMT, KTR, KTN=KTR+6, PHS=KTN+6, NUM=PHS+4 }; // WET only exists in the effect, so always check FXONLY before using it
 // sources are numbered 1-4 LFOs, 5-8 macros, 9 envelope 2, 10 velocity, 11 key, 12 random, 13-14 envelopes 3 and 4, 15-16 LFOs 5 and 6
 static constexpr int LFOS = 6, SRCS = 16, SLOTS = 4, ROUTES = NUM * SLOTS; // every control has four slots; slot s of control i is route i + s * NUM
+static constexpr int KEYED = 10; // the Sync setting that makes an LFO follow the note you play; KTR and KTN are its transpose and fine tune, PHS moves an oscillator through its cycle
 static constexpr int lfoP(int i) { return i < 4 ? LFO + i * 4 : LFO5 + (i - 4) * 4; }
 static constexpr int syncP(int i) { return i < 4 ? SYNC + i : SYNC5 + i - 4; }
 static constexpr int modeP(int i) { return i < 4 ? LMODE + i : MODE5 + i - 4; }
@@ -52,9 +53,9 @@ static const std::vector<Def>& defs() {
         for (int i = 1; i <= 4; ++i) k("m" + String(i), "Macro " + String(i), 0, 1, 0);
         c("aMode", "Arp", { "Arp Off", "Up", "Down", "Up Down", "Random" }, 0);
         k("aRate", "Notes/sec", 1, 24, 8, 8); k("aOct", "Octaves", 1, 4, 1, 0, true); k("aGate", "Gate", .05f, .95f, .5f);
-        const StringArray longDiv { "Free", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/8T", "2/1", "4/1" }; // new ones go last so saved sounds keep their setting
+        const StringArray longDiv { "Free", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/8T", "2/1", "4/1" }, keyDiv = [&] { auto x = longDiv; if (! FXONLY) x.add("Key Track"); return x; }(); // new ones go last so saved sounds keep their setting
         const StringArray div { "Free", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/8T" };
-        for (int i = 1; i <= 4; ++i) c("l" + String(i) + "Sync", "Sync", longDiv, 0);
+        for (int i = 1; i <= 4; ++i) c("l" + String(i) + "Sync", "Sync", keyDiv, 0);
         for (int i = 1; i <= 4; ++i) c("l" + String(i) + "Mode", "Mode", { "Retrig", "One Shot", "Free" }, 0);
         c("aSync", "Arp Sync", div, 0); c("f2Type", "Filter 2", { "Low 12", "Band 12", "High 12", "Low 24", "Notch", "High 24", "Band 24", "Low 48", "Peak", "All Pass", "Comb +", "Comb -", "Formant", "Draw", "Low 6", "High 6", "High 48", "Ladder", "Acid", "Dirty Low", "Dirty Band", "Low Shelf", "High Shelf", "Two Notches", "Phaser", "Two Peaks", "Talk", "String", "Flange", "Downsample", "Ring Mod" }, 0);
         k("f2Cut", "Cutoff 2", 20, 20000, 2000, 1000); c("dType", "Drive Type", { "Soft", "Hard", "Fold", "Crush", "Tube", "Rectify" }, 0);
@@ -114,7 +115,7 @@ static const std::vector<Def>& defs() {
             c(x+"Dest", "Target", { "Off", "A Position", "B Position", "Cutoff", "Pitch", "A Warp", "B Warp", "Volume" }, 0);
             k(x+"Rate", "Rate", .02f, 30, 2, 2); k(x+"Amt", "Amount", 0, 1, 1);
         }
-        for (int i = 5; i <= 6; ++i) c("l" + String(i) + "Sync", "Sync", longDiv, 0);
+        for (int i = 5; i <= 6; ++i) c("l" + String(i) + "Sync", "Sync", keyDiv, 0);
         for (int i = 5; i <= 6; ++i) c("l" + String(i) + "Mode", "Mode", { "Retrig", "One Shot", "Free" }, 0);
         for (int i = 0; i < 4; ++i) k("sst" + String(i), "Start", 0, 1, 0);
         for (int i = 0; i < 4; ++i) k("sen" + String(i), "End", 0, 1, 1);
@@ -125,6 +126,9 @@ static const std::vector<Def>& defs() {
         for (int i = 0; i < 4; ++i) k("smx" + String(i), "FX mix", 0, 1, 1);
         if (FXONLY) { k("wet", "Mix", 0, 1, 1); d[(size_t) HKEY].def = 1; } // with no keys to follow, Colour starts in C
         c("son", "Stereo", { "Off", "On" }, 0); k("samt", "Width", 0, 1, .6f);
+        for (int i = 1; i <= 6; ++i) k("ktr" + String(i), "Transpose", -60, 36, -12, 0, true); // the same range and starting point as Vital
+        for (int i = 1; i <= 6; ++i) k("ktn" + String(i), "Tune", -100, 100, 0, 0, true);
+        for (int i = 0; i < 4; ++i) k("phs" + String(i), "Phase", 0, 1, 0);
         jassert((int) d.size() == NUM);
         return d;
     }();
@@ -413,7 +417,8 @@ struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table>
     static bool usable(int i) { if (! FXONLY) return true; for (int l = 0; l < LFOS; ++l) if (i == lfoP(l) || i == lfoP(l) + 2 || i == lfoP(l) + 3 || i == syncP(l)) return true; return (isEffect(i) && i != FDRIVE) || i == GAIN || (i >= MACRO && i < MACRO + 4); }
     std::atomic<bool> flip[ROUTES] {}; Attractor freeChaos[LFOS]; float live[SRCS] {}; // current source values, for everything outside the voices
     float gv(int i) const { return mv(i, live); }
-    bool noteGain() const { if (FXONLY) return false; for (int r = GAIN; r < ROUTES; r += NUM) if (src[r].load() >= 9 && src[r].load() <= 14) return true; return false; } float freePh[LFOS] {};
+    bool tracks(int l) const { return ! FXONLY && (int) v(syncP(l)) == KEYED; }
+    bool noteGain() const { if (FXONLY) return false; for (int r = GAIN; r < ROUTES; r += NUM) { const int from = src[r].load(); if ((from >= 9 && from <= 14) || (lfoOf(from) >= 0 && tracks(lfoOf(from)))) return true; } return false; } float freePh[LFOS] {};
     bool isRouted(int i) const { for (int r = i; r < ROUTES; r += NUM) if (src[r].load() > 0) return true; return false; }
     static bool nativeBipolar(int r) { return lfoOf(r) >= 0 || r == 11; }
     bool isBipolar(int i) const { return nativeBipolar(src[i].load()) != flip[i].load(); }
@@ -447,6 +452,10 @@ struct Shared { std::vector<std::atomic<float>*> p; std::shared_ptr<const Table>
         for (int j = i; j < ROUTES; j += NUM) if (const int r = nowSrc[j]) sum += push(j, r, lv, lfoLevel(j, r, lv)) * depth[j].load(std::memory_order_relaxed);
         return settle(param[(size_t) i]->convertFrom0to1(jlimit(0.f, 1.f, now01[i] + sum)));
     }
+    float loose(int i, const float* lv) const { // as above, for settings that go round and round instead of stopping at their ends
+        if (! routed[i]) return now[i]; float sum = now[i]; for (int j = i; j < ROUTES; j += NUM) if (const int r = nowSrc[j]) sum += push(j, r, lv, lfoLevel(j, r, lv)) * depth[j].load(std::memory_order_relaxed); return sum;
+    }
+    bool movedBy(int i, uint32 sources) const { if (sources == 0 || ! routed[i]) return false; for (int j = i; j < ROUTES; j += NUM) if ((sources >> nowSrc[j]) & 1 && nowSrc[j] > 0) return true; return false; }
     // every connection can carry its own shape, which redraws the source's movement on the way to its target
     static constexpr int SHAPE = 128; std::atomic<float> shapeOf[ROUTES][SHAPE + 1] {}; std::atomic<bool> shaped[ROUTES] {};
     float shapeAt(int i, float x) const { const float p = jlimit(0.f, 1.f, x) * SHAPE; const int k = jmin(SHAPE - 1, (int) p); const float a = shapeOf[i][k].load(std::memory_order_relaxed); return a + (p - k) * (shapeOf[i][k + 1].load(std::memory_order_relaxed) - a); }
@@ -843,7 +852,7 @@ struct SpectralEngine {
 
 struct Voice : SynthesiserVoice {
     // declicking: controls glide over about 2 ms, and any sudden jump is bridged by a short fading offset
-    struct Smooth { const void* table = nullptr; int sig = -1; float lvl = 0, pos = 0, amt = 0, out[2] {}, off[2] {}; } sm[4];
+    struct Smooth { const void* table = nullptr; int sig = -1; float lvl = 0, pos = 0, amt = 0, phs = 0, out[2] {}, off[2] {}; } sm[4];
     Attractor chaos[LFOS]; Random more; // LFOs 5 and 6 have their own dice
     float volS = 1, lastOut[2] {}, bridge[2] {}, subS = 0, noiseS = 0, sampS = 0; int routeSig = -1; bool snap = true, jump = false;
     const Shared& s; Env amp, mod; Multi multi[3]; Env e3, e4; double smp = 0, clipPos[4][16] {};
@@ -882,7 +891,8 @@ struct Voice : SynthesiserVoice {
             const int sh = (int) s.gv(lfoP(i)); if (sh > 5) chaos[i] = free && s.freeChaos[i].kind == sh ? s.freeChaos[i] : Attractor::start(sh, i);
         }
         for (int i = 0; i < LFOS; ++i) held[i] = (i < 4 ? rng : more).nextFloat() * 2 - 1;
-        for (auto& o : ph) for (auto& x : o) x = rng.nextFloat();
+        for (auto& o : ph) for (auto& x : o) x = rng.nextFloat(); lean = 0; for (auto& x : ride) x.top = 1; dcS[0] = dcS[1] = 0; dcOn = false;
+        for (int i = 0; i < LFOS; ++i) if (s.tracks(i) && s.isUsed(lfoSource(i)) && (int) s.gv(modeP(i)) != 2) { for (auto& o : ph) o[0] = 0; break; } // both start together, so every note has the same tone
         amp.reset(); mod.reset(); for (auto& x : multi) x.reset(); for (auto& x : silent) x = 1 << 20; twin = true;
         snap = jump = true; for (auto& x : sm) x = Smooth(); for (auto& x : spc) x.restart(); for (auto& x : cloud) x.restart(); const_cast<Shared&>(s).newest = this;
         for (auto& o : clipPos) for (auto& x : o) x = -1;
@@ -930,18 +940,27 @@ struct Voice : SynthesiserVoice {
     }
     struct Osc { const Table* t = nullptr; float pos = 0, amt = 0, lvl = 0, inc[16] {}, l[16] {}, r[16] {}, base = 1.0e9f, det = 0; int count = 0, mip = 0, type = 0, kind = 0; bool sampled = false; } os[4];
     int silent[3] {}, typeNow[3] {}; float open[3] { 1, 1, 1 }; bool twin = true; int sendTo[4] {}, sentTo[4] {}; float moved[4] { 1, 1, 1, 1 }; // an oscillator fades from its old filter to its new one
+    // LFOs that follow the note run as fast as the note does, so everything they move is worked out for every sample
+    struct Lanes { uint32 from = 0, legacy = 0; float at[16][SRCS] {}, calm[SRCS] {}, old[16][8] {}; } lane; float lean = 0, dcS[2] {}; bool dcOn = false;
+    struct Ride { bool pos = false, amt = false, lvl = false, pitch = false, phs = false; float p[16] {}, a[16] {}, l[16] {}, r[16] {}, h[16] {}, phase = 0, top = 1; } ride[4];
+    float keyedWave(int sh, int i, float p, float inc) const {
+        if (sh == 4) return held[i]; if (sh > 5) return chaos[i].value(); if (sh < 2) return shape(sh, p);
+        float sum = 0; for (int k = 0; k < 4; ++k) { float q = p + inc * (k + .5f) * .25f; q -= std::floor(q); // averaged over the sample, which keeps sharp edges from ringing
+            if (sh == 5) { const float x = q * 256 - .5f; const int a = (int) std::floor(x); const float f = x - a, u = s.curve[i][jlimit(0, 255, a)].load(std::memory_order_relaxed), v = s.curve[i][jlimit(0, 255, a + 1)].load(std::memory_order_relaxed); sum += u + f * (v - u); } else sum += shape(sh, q); }
+        return sum * .25f;
+    }
     float pitchNow = 1.0e9f, subInc = 0; // twin: left and right have been identical since the note began
     // semitones above the played note, following another oscillator in ratio mode
-    float tuning(int o, int depth) const {
-        const int b = oscBase(o), mode = (int) s.fast(TMODE + o, last);
-        float steps = std::round(s.fast(b + 4, last));
+    float tuning(int o, int depth, const float* lv, bool whole = true) const {
+        const int b = oscBase(o), mode = (int) s.fast(TMODE + o, lv);
+        float steps = s.fast(b + 4, lv); if (whole) steps = std::round(steps);
         if (mode > 0) steps = 12 * std::log2(steps >= 0 ? steps + 1 : 1 / (1 - steps));
         if (mode == 2) {
-            steps -= 12 * std::log2(jmax(1.f, s.fast(RDEN + o, last)));
-            const int from = (int) s.fast(RSRC + o, last) - 1;
-            if (from >= 0 && from != o && depth < 3) steps += tuning(from, depth + 1);
+            steps -= 12 * std::log2(jmax(1.f, s.fast(RDEN + o, lv)));
+            const int from = (int) s.fast(RSRC + o, lv) - 1;
+            if (from >= 0 && from != o && depth < 3) steps += tuning(from, depth + 1, lv, whole);
         }
-        return steps + s.fast(FINE + o, last) * .01f;
+        return steps + s.fast(FINE + o, lv) * .01f;
     }
     void renderNextBlock(AudioBuffer<float>& out, int start, int num) override {
         if (!isVoiceActive()) return;
@@ -959,11 +978,11 @@ struct Voice : SynthesiserVoice {
             if (show || s.isUsed(13)) { e3.setParameters({ mv(E3), mv(E3+1), mv(E3+2), mv(E3+3), mv(CRV+6), mv(CRV+7), mv(CRV+8) }); for (int k = 0; k < chunk; ++k) last[12] = e3.getNextSample(); }
             if (show || s.isUsed(14)) { e4.setParameters({ mv(E3+4), mv(E3+5), mv(E3+6), mv(E3+7), mv(CRV+9), mv(CRV+10), mv(CRV+11) }); for (int k = 0; k < chunk; ++k) last[13] = e4.getNextSample(); }
             if (show) for (int k = 4; k < 14; ++k) put(s.visSrc[k], last[k]); // LFOs report below
-            const float gl = mv(GLIDE);
+            uint32 keyedLfos = 0; const float gl = mv(GLIDE);
             cur += (note - cur) * (gl < .001f ? 1.f : 1 - std::exp(-chunk / float(sr * gl * .3)));
             for (int i = 0; i < LFOS; ++i) {
-                const int b = lfoP(i), at = lfoSource(i) - 1, mode = (int) mv(modeP(i));
-                const float move = float(s.rateHz((int) mv(syncP(i)), mv(b+2)) * chunk / sr);
+                const int b = lfoP(i), at = lfoSource(i) - 1, mode = (int) mv(modeP(i)), div = (int) mv(syncP(i)); if (div == KEYED) { keyedLfos |= 1u << i; continue; }
+                const float move = float(s.rateHz(div, mv(b+2)) * chunk / sr);
                 if (show || s.isUsed(at + 1)) {
                     const int sh = (int) mv(b);
                     if (sh > 5) chaos[i].follow(sh, i);
@@ -978,17 +997,44 @@ struct Voice : SynthesiserVoice {
                 if (show) put(s.visPh[i], lfoPh[i]);
                 if (lfoPh[i] >= 1) { lfoPh[i] -= std::floor(lfoPh[i]); held[i] = (i < 4 ? rng : more).nextFloat() * 2 - 1; }
             }
-            const float pitch = cur + bend + m[4] * 2;
+            lane.from = lane.legacy = 0; const auto keyed = [&](int p) { return lane.from != 0 && s.movedBy(p, lane.from); };
+            if (keyedLfos != 0) {
+                for (int c = 0; c < chunk; ++c) { std::copy(last, last + SRCS, lane.at[c]); std::fill(lane.old[c], lane.old[c] + 8, 0.f); } std::copy(last, last + SRCS, lane.calm);
+                for (int i = 0; i < LFOS; ++i) if ((keyedLfos >> i) & 1) {
+                    const int b = lfoP(i), at = lfoSource(i) - 1, mode = (int) mv(modeP(i)), sh = (int) mv(b), target = (int) mv(b + 1); last[at] = lane.calm[at] = 0;
+                    if (show) { put(s.visPh[i], -1.f); put(s.visLfo[i], 0.f); put(s.visSrc[at], 0.f); } if (! s.isUsed(at + 1)) { for (int c = 0; c < chunk; ++c) lane.at[c][at] = 0; continue; }
+                    const bool bent = keyed(KTR + i) || keyed(KTN + i), swell = keyed(b + 3); const float note_ = cur + bend + lean, amount = mv(b + 3);
+                    const auto rate = [&](const float* lv) { return jmin(.45f, float(hz(note_ + s.fast(KTR + i, lv) + s.fast(KTN + i, lv) * .01f) / sr)); }; float inc = rate(lane.calm); if (sh > 5) chaos[i].follow(sh, i); float& p = lfoPh[i]; if (p < 0) p = 0;
+                    for (int c = 0; c < chunk; ++c) {
+                        if (bent) inc = rate(lane.at[c]); const float y = keyedWave(sh, i, p, mode == 1 && p > .999f ? 0.f : inc) * (swell ? s.fast(b + 3, lane.at[c]) : amount); lane.at[c][at] = y; if (target > 0) lane.old[c][target] += y;
+                        if (sh > 5 && ! (mode == 1 && p > .999f)) chaos[i].advance(inc);
+                        p += inc; if (mode == 1) p = jmin(p, .9999f); else if (p >= 1) { p -= 1; held[i] = (i < 4 ? rng : more).nextFloat() * 2 - 1; }
+                    }
+                    last[at] = lane.at[0][at]; lane.from |= 1u << (at + 1); if (target > 0) lane.legacy |= 1u << target;
+                }
+                for (int k = 0; k < 4; ++k) if (keyed(MACRO + k)) { for (int c = 0; c < chunk; ++c) lane.at[c][4 + k] = s.fast(MACRO + k, lane.at[c]); lane.calm[4 + k] = s.fast(MACRO + k, lane.calm); lane.from |= 1u << (5 + k); }
+            }
+            const float* still = lane.from != 0 ? lane.calm : last; const auto cv = [&](int i) { return s.fast(i, still); }; // settings without the fast movement, which is added sample by sample
+            const float pitch = cur + bend + m[4] * 2; lean = m[4] * 2;
             for (int o = 0; o < 4; ++o) {
                 const int b = oscBase(o); auto& q = os[o]; const int kind = o == 3 ? 1 : (int) s.now[TYPE + o], count = (int) mv(b+5), type = kind == 1 ? 0 : (int) mv(b+1);
                 q.t = &s.table(o, (int) mv(b));
-                q.pos = jlimit(0.f, 1.f, mv(b+2) + (o < 2 ? m[1+o] : 0.f)); const float amt = jlimit(0.f, 1.f, mv(b+3) + (o < 2 ? m[5+o] : 0.f));
+                q.pos = jlimit(0.f, 1.f, cv(b+2) + (o < 2 ? m[1+o] : 0.f)); const float amt = jlimit(0.f, 1.f, cv(b+3) + (o < 2 ? m[5+o] : 0.f));
                 if (show && kind != 1) { put(s.visPos[o], q.pos); put(s.visWarp[o], amt); }
-                q.lvl = mv(b+7); if (count > 1) q.lvl /= std::sqrt((float) count);
-                const float base = pitch + tuning(o, 0), det = count > 1 && kind != 3 ? mv(b+6) : 0.f;
+                const float share = count > 1 ? 1 / std::sqrt((float) count) : 1.f; q.lvl = cv(b+7); if (count > 1) q.lvl /= std::sqrt((float) count);
+                const float base = pitch + tuning(o, 0, still), det = count > 1 && kind != 3 ? mv(b+6) : 0.f;
+                auto& rd = ride[o]; rd.phase = s.loose(PHS + o, still); rd.pos = rd.amt = rd.lvl = rd.pitch = rd.phs = false;
+                if (lane.from != 0) {
+                    const auto old = [&](int k) { return ((lane.legacy >> k) & 1) != 0; }; const bool tuned = keyed(b + 4) || keyed(FINE + o);
+                    if (o < 2 ? old(1 + o) || keyed(b + 2) : keyed(b + 2)) { rd.pos = true; for (int c = 0; c < chunk; ++c) rd.p[c] = jlimit(0.f, 1.f, s.fast(b + 2, lane.at[c]) + (o < 2 ? m[1 + o] + lane.old[c][1 + o] : 0.f)); }
+                    if (o < 2 ? old(5 + o) || keyed(b + 3) : keyed(b + 3)) { rd.amt = true; for (int c = 0; c < chunk; ++c) rd.a[c] = jlimit(0.f, 1.f, s.fast(b + 3, lane.at[c]) + (o < 2 ? m[5 + o] + lane.old[c][5 + o] : 0.f)); }
+                    if (keyed(b + 7)) { rd.lvl = true; for (int c = 0; c < chunk; ++c) { rd.l[c] = s.fast(b + 7, lane.at[c]) * share; q.lvl = jmax(q.lvl, rd.l[c]); } }
+                    if (keyed(PHS + o)) { rd.phs = true; for (int c = 0; c < chunk; ++c) rd.h[c] = s.loose(PHS + o, lane.at[c]); }
+                    if (tuned || old(4)) { rd.pitch = true; const float rest = tuned ? tuning(o, 0, still, false) : 0.f; for (int c = 0; c < chunk; ++c) rd.r[c] = std::exp2(((tuned ? tuning(o, 0, lane.at[c], false) - rest : 0.f) + lane.old[c][4] * 2) / 12); for (int c = 0; c < chunk; ++c) if (rd.r[c] > rd.top) { rd.top = rd.r[c] * 1.02f; q.base = 1.0e9f; } } // the highest pitch it reaches picks the smoothest copy of the table
+                }
                 // pitches only need working out again when one of these moves
                 if (base != q.base || det != q.det || count != q.count || kind != q.kind || type != q.type || ((type == 2 || type == 8 || type == 11) && amt != q.amt)) {
-                    q.mip = Table::level(hz(base + .5f) * (type == 2 || type == 8 || type == 11 ? 1 + amt * 7 : 1.f), sr);
+                    q.mip = Table::level(hz(base + .5f) * rd.top * (type == 2 || type == 8 || type == 11 ? 1 + amt * 7 : 1.f), sr);
                     for (int u = 0; u < count; ++u) {
                         const float spread = count > 1 ? 2.f * u / (count - 1) - 1 : 0;
                         q.inc[u] = float(hz(base + spread * det * .5f) / sr); if (kind < 2) q.inc[u] -= std::floor(q.inc[u]);
@@ -1004,12 +1050,12 @@ struct Voice : SynthesiserVoice {
                 auto& q = os[o]; const bool was = q.sampled; q.sampled = s.clipSpec[o] != nullptr && (int) s.now[oscBase(o)] == 25; if (q.sampled && ! was) cloud[o].restart();
                 if (q.sampled) engine.feed(cloud[o], o, q.count, q.inc, q.l, q.r, q.pos, q.amt, mv, sr, chunk, show); else engine.update(spc[o], o, q.mip, q.pos, q.amt, mv, sr, show, float(q.inc[0] * sr)); q.t = nullptr; }
             // gain moved by an envelope, velocity, key or random belongs to each note
-            const float gainT = s.noteGain() ? mv(GAIN) : 1.f; if (snap) gainS = gainT;
+            const bool ownGain = s.noteGain(); const float gainT = ownGain ? cv(GAIN) : 1.f; if (snap) gainS = gainT;
             bool live[4], stereo = false;
             for (int o = 0; o < 4; ++o) {
                 auto& q = os[o]; auto& m2 = sm[o]; const int sig = q.type + q.count * 64 + q.kind * 4096 + (q.kind == 1 && q.sampled ? 1 << 20 : 0);
                 if (q.kind == 1) q.t = nullptr;
-                if (snap) { m2.lvl = q.lvl; m2.pos = q.pos; m2.amt = q.amt; }
+                if (snap) { m2.lvl = q.lvl; m2.pos = q.pos; m2.amt = q.amt; m2.phs = ride[o].phase; }
                 else if (m2.table != q.t || m2.sig != sig) for (int ch = 0; ch < 2; ++ch) m2.off[ch] = 1000; // work out the offset on the next sample
                 m2.table = q.t; m2.sig = sig;
                 live[o] = needed[o] || q.lvl >= 1.0e-5f || m2.lvl >= 1.0e-5f; stereo = stereo || (live[o] && q.count > 1);
@@ -1022,14 +1068,16 @@ struct Voice : SynthesiserVoice {
             if (snap) for (int k = 0; k < 3; ++k) { typeNow[k] = types[k]; open[k] = 1; }
             for (int o = 0; o < 4; ++o) { if (snap) { sendTo[o] = dest[o]; moved[o] = 1; } else if (dest[o] != sendTo[o]) { sentTo[o] = sendTo[o]; sendTo[o] = dest[o]; moved[o] = 0; } }
             routeSig = routes;
-            const float vol = jlimit(0.f, 2.f, 1 + m[7]), subT = mv(SUB), noiseT = mv(NOISE), sampT = mv(SLVL);
+            const float vol = jlimit(0.f, 2.f, 1 + m[7]), subT = cv(SUB), noiseT = cv(NOISE), sampT = mv(SLVL);
             if (snap) { volS = vol; subS = subT; noiseS = noiseT; sampS = sampT; snap = false; }
 
             float bus[4][2][16] {};
             const auto play = [&](int o, int from, int to) {
-                auto& q = os[o]; auto& m2 = sm[o]; float* L = bus[dest[o]][0]; float* R = bus[dest[o]][1];
+                auto& q = os[o]; auto& m2 = sm[o]; const auto& rd = ride[o]; float* L = bus[dest[o]][0]; float* R = bus[dest[o]][1];
                 for (int i = from; i < to; ++i) {
-                    m2.lvl += glideK * (q.lvl - m2.lvl); m2.pos += glideK * (q.pos - m2.pos); m2.amt += glideK * (q.amt - m2.amt);
+                    m2.lvl += glideK * (q.lvl - m2.lvl); m2.pos += glideK * (q.pos - m2.pos); m2.amt += glideK * (q.amt - m2.amt); m2.phs += glideK * (rd.phase - m2.phs);
+                    if (lane.from != 0) { if (rd.lvl) m2.lvl = rd.l[i]; if (rd.pos) m2.pos = rd.p[i]; if (rd.amt) m2.amt = rd.a[i]; if (rd.phs) m2.phs = rd.h[i]; }
+                    const float bendBy = rd.pitch ? rd.r[i] : 1.f, turn = m2.phs; const bool turned = std::abs(turn) > 1.0e-6f;
                     const float lvl = m2.lvl, amt = m2.amt; float sum[2] {};
                     if (q.kind == 0) {
                         const Table& t = *q.t; const float fp = m2.pos * (t.frames - 1); const int f = jlimit(0, jmax(0, t.frames - 2), (int) fp); const float mix = fp - f;
@@ -1037,7 +1085,7 @@ struct Voice : SynthesiserVoice {
                         const auto read = [&](float wp) { const float x = wp * Table::N; const int k = jlimit(0, Table::N - 1, (int) x); const float fr = x - k, a = A[k] + fr * (A[k + 1] - A[k]), b = B[k] + fr * (B[k + 1] - B[k]); return a + mix * (b - a); };
                         const auto wrapped = [&](float wp) { return read(fractional(wp)); };
                         for (int u = 0; u < q.count; ++u) {
-                            const float p = ph[o][u]; float wp = p; ph[o][u] = wp + q.inc[u]; if (ph[o][u] >= 1) ph[o][u] -= 1;
+                            float p = ph[o][u]; ph[o][u] = p + q.inc[u] * bendBy; if (ph[o][u] >= 1) ph[o][u] = fractional(ph[o][u]); if (turned) { p = fractional(p + turn); if (p >= 1) p = 0; } float wp = p;
                             if (q.type > 0) {
                                 wp = warp(q.type, amt, wp);
                                 if (q.type == 6 || q.type == 16) wp = fractional(wp + amt * ot * .5f);
@@ -1055,12 +1103,12 @@ struct Voice : SynthesiserVoice {
                     else if (q.kind == 1) {
                         const float blend = jmin(1.f, spc[o].age / 512.f); if (spc[o].age < 1 << 20) ++spc[o].age;
                         for (int u = 0; u < q.count; ++u) {
-                            const float y = spc[o].get(ph[o][u], blend); if (u == 0) other[o] = y;
-                            sum[0] += y * lvl * q.l[u]; sum[1] += y * lvl * q.r[u]; ph[o][u] += q.inc[u]; if (ph[o][u] >= 1) ph[o][u] -= 1;
+                            float at = ph[o][u]; if (turned) { at = fractional(at + turn); if (at >= 1) at = 0; } const float y = spc[o].get(at, blend); if (u == 0) other[o] = y;
+                            sum[0] += y * lvl * q.l[u]; sum[1] += y * lvl * q.r[u]; ph[o][u] += q.inc[u] * bendBy; if (ph[o][u] >= 1) ph[o][u] = fractional(ph[o][u]);
                         }
                     }
                     else if (s.clip[o] != nullptr) for (int u = 0; u < q.count; ++u) {
-                        const double step = q.inc[u] * s.clipSr[o] / s.clipRoot[o];
+                        const double step = q.inc[u] * bendBy * s.clipSr[o] / s.clipRoot[o];
                         const float y = (q.kind == 2 ? playClip(o, u, q.pos, q.amt, step) : grain(o, u, q.pos, q.amt, mv(oscBase(o) + 6), step, sr)) * lvl;
                         sum[0] += y * q.l[u]; sum[1] += y * q.r[u]; if (u == 0) other[o] = y;
                     }
@@ -1072,12 +1120,13 @@ struct Voice : SynthesiserVoice {
             if (cross) { for (int i = 0; i < chunk; ++i) for (int o = 0; o < 4; ++o) if (live[o]) play(o, i, i + 1); }
             else for (int o = 0; o < 4; ++o) if (live[o]) play(o, 0, chunk);
 
-            if (subT + noiseT + subS + noiseS > 1.0e-6f) {
+            const bool keySub = keyed(SUB), keyNoise = keyed(NOISE), keyPitch = ((lane.legacy >> 4) & 1) != 0;
+            if (subT + noiseT + subS + noiseS > 1.0e-6f || keySub || keyNoise) {
                 if (pitch != pitchNow) { subInc = float(hz(pitch - 12) / sr); pitchNow = pitch; }
                 for (int i = 0; i < chunk; ++i) {
-                    subS += glideK * (subT - subS); noiseS += glideK * (noiseT - noiseS);
+                    subS += glideK * (subT - subS); noiseS += glideK * (noiseT - noiseS); if (keySub) subS = s.fast(SUB, lane.at[i]); if (keyNoise) noiseS = s.fast(NOISE, lane.at[i]);
                     const float c = shape(0, subPh) * subS * .7f + (rng.nextFloat() * 2 - 1) * noiseS * .4f;
-                    subPh += subInc; subPh -= std::floor(subPh); bus[dest[4]][0][i] += c; bus[dest[4]][1][i] += c;
+                    subPh += keyPitch ? subInc * std::exp2(lane.old[i][4] / 6) : subInc; subPh -= std::floor(subPh); bus[dest[4]][0][i] += c; bus[dest[4]][1][i] += c;
                 }
             }
             if (s.sample != nullptr && sampT + sampS > 1.0e-5f) {
@@ -1096,7 +1145,7 @@ struct Voice : SynthesiserVoice {
             for (int k = 0; k < 3; ++k) {
                 float* L = bus[k][0]; float* R = bus[k][1]; float in = 0; for (int i = 0; i < chunk; ++i) in = jmax(in, std::abs(L[i]), std::abs(R[i]));
                 const bool awake = in > 0 || silent[k] < 9000; if (! awake && ! show) continue;
-                const float base = mv(k == 0 ? CUT : k == 1 ? F2CUT : F3CUT), res = mv(k == 0 ? RES : k == 1 ? F2RES : F3RES);
+                const int cutP = k == 0 ? CUT : k == 1 ? F2CUT : F3CUT, resP = k == 0 ? RES : k == 1 ? F2RES : F3RES; const float base = cv(cutP), res = cv(resP); const bool keyOld = k == 0 && ((lane.legacy >> 3) & 1) != 0, keyCut = keyed(cutP) || keyOld, keyRes = keyed(resP);
                 const float oct = (cur + bend - 60) / 12 * mv(FKEY + k) + vel * mv(FVEL + k) * 4 + envM[0] * mv(k == 0 ? (int) FENV : FE2 + k - 1) * 6 + (k == 0 ? m[3] * 4 : 0.f);
                 const float cut = jlimit(20.f, float(sr * .45), oct == 0 ? base : base * std::pow(2.f, oct));
                 if (show) { put(s.visCut[k], cut); put(s.visRes[k], res); }
@@ -1105,8 +1154,15 @@ struct Voice : SynthesiserVoice {
                 multi[k].set(typeNow[k], cut, res, sr, s.solved[k]);
                 const float fd = k == 0 ? mv(FDRIVE) : 0.f;
                 if (fd > 0) for (int i = 0; i < chunk; ++i) { L[i] = std::tanh(L[i] * (1 + fd * 8)); R[i] = std::tanh(R[i] * (1 + fd * 8)); }
+                if (keyCut || keyRes) { // the filter is retuned for every sample, or every fourth for the types with many parts
+                    const int type = typeNow[k], hop = type == 13 ? 8 : type == 12 || type == 26 ? 4 : 1; const float rest = std::exp2(oct);
+                    for (int i = 0; i < chunk; i += hop) {
+                        const int some = jmin(hop, chunk - i); const float c = (keyCut ? s.fast(cutP, lane.at[i]) : base) * rest * (keyOld ? std::exp2(lane.old[i][3] * 4) : 1.f);
+                        multi[k].set(type, jlimit(20.f, float(sr * .45), c), keyRes ? s.fast(resP, lane.at[i]) : res, sr, s.solved[k]); multi[k].run(0, L + i, some); if (twin) std::copy(L + i, L + i + some, R + i); else multi[k].run(1, R + i, some); multi[k].advance(some);
+                    }
+                } else {
                 multi[k].run(0, L, chunk); if (twin) std::copy(L, L + chunk, R); else multi[k].run(1, R, chunk);
-                multi[k].advance(chunk);
+                multi[k].advance(chunk); }
                 if (typeNow[k] != types[k] || open[k] < 1) { const float step = typeNow[k] != types[k] ? -.008f : .008f; for (int i = 0; i < chunk; ++i) { open[k] = jlimit(0.f, 1.f, open[k] + step); const float a = open[k] * open[k] * (3 - 2 * open[k]); L[i] *= a; R[i] *= a; } }
                 float peak = in; for (int i = 0; i < chunk; ++i) peak = jmax(peak, std::abs(L[i]), std::abs(R[i]));
                 silent[k] = peak < 1.0e-7f ? silent[k] + chunk : 0;
@@ -1114,12 +1170,14 @@ struct Voice : SynthesiserVoice {
                 for (int i = 0; i < chunk; ++i) { bus[to][0][i] += L[i]; bus[to][1][i] += R[i]; }
             }
             float* outs[2] = { out.getWritePointer(0, start + n), out.getWritePointer(1, start + n) };
+            if (lane.from != 0) dcOn = true; const float dcK = float(50 / sr); // movement in step with the note can push the wave off centre, so it is pulled back
+            const bool keyGain = ownGain && keyed(GAIN), keyVol = ((lane.legacy >> 7) & 1) != 0;
             for (int i = 0; i < chunk; ++i) {
                 volS += glideK * (vol - volS);
-                gainS += glideK * (gainT - gainS);
+                gainS += glideK * (gainT - gainS); if (keyGain) gainS = s.fast(GAIN, lane.at[i]); if (keyVol) volS = jlimit(0.f, 2.f, 1 + m[7] + lane.old[i][7]);
                 const float g = envA[i] * vel * volS * gainS * .35f;
                 for (int ch = 0; ch < 2; ++ch) {
-                    const float y = bus[3][ch][i] * g;
+                    float b = bus[3][ch][i]; if (dcOn) { b *= volS * gainS; dcS[ch] += dcK * (b - dcS[ch]); b -= dcS[ch]; } const float y = dcOn ? b * envA[i] * vel * .35f : b * g;
                     if (jump) bridge[ch] = lastOut[ch] - y;
                     lastOut[ch] = y + bridge[ch]; bridge[ch] *= .994f;
                     outs[ch][i] += lastOut[ch];
@@ -2107,7 +2165,7 @@ struct Crimson : AudioProcessor {
             const int o = lfoP(i), sh = (int) s.mv(o, lv);
             auto& ch = s.freeChaos[i]; if (sh > 5) ch.follow(sh, i);
             const float val = sh > 5 ? ch.value() : sh == 4 ? gHeld[i] : sh == 5 ? s.curve[i][jlimit(0, 255, int(gPh[i] * 256))].load() : shape(sh, gPh[i]);
-            const float level = s.mv(o + 3, lv), hz = s.rateHz((int) s.mv(syncP(i), lv), s.mv(o + 2, lv)); lv[lfoSource(i) - 1] = val * level;
+            if (s.tracks(i)) { lv[lfoSource(i) - 1] = 0; if (! playing) { s.visLfo[i] = 0; s.visPh[i] = -1; } continue; } const float level = s.mv(o + 3, lv), hz = s.rateHz((int) s.mv(syncP(i), lv), s.mv(o + 2, lv)); lv[lfoSource(i) - 1] = val * level;
             const float move = float(hz * buf.getNumSamples() / getSampleRate()); if (sh > 5) ch.advance(move); if (! playing || FXONLY) s.visLfo[i] = val;
             gPh[i] += move;
             if (const int div = (int) s.mv(syncP(i), lv); FXONLY && hostBeat >= 0 && div > 0) { // tempo-synced LFOs follow the song, so they land the same every time it plays
@@ -2120,7 +2178,7 @@ struct Crimson : AudioProcessor {
         for (int k = 0; k < SRCS; ++k) s.visFx[k] = lv[k];
         if (! playing || FXONLY) {
             for (int k = 0; k < SRCS; ++k) s.visSrc[k] = lv[k];
-            float c = 0; for (int i = 0; i < LFOS; ++i) { if ((int) s.v(lfoP(i) + 1) == 3) c += lv[lfoSource(i) - 1]; s.visPh[i] = gPh[i]; if (i < 4) s.visEnv[i] = 0; }
+            float c = 0; for (int i = 0; i < LFOS; ++i) { if ((int) s.v(lfoP(i) + 1) == 3) c += lv[lfoSource(i) - 1]; if (! s.tracks(i)) s.visPh[i] = gPh[i]; if (i < 4) s.visEnv[i] = 0; }
             s.visCut[0] = jlimit(20.f, 20000.f, fx(CUT) * std::pow(2.f, c * 4)); s.visRes[0] = fx(RES);
             s.visCut[1] = fx(F2CUT); s.visRes[1] = fx(F2RES); s.visCut[2] = fx(F3CUT); s.visRes[2] = fx(F3RES);
         }
@@ -2191,41 +2249,145 @@ struct Crimson : AudioProcessor {
     }
 };
 
-// ---- skins ----
-// The names are roles, whatever the skin: red = main accent, cyan = deep accent, onRed = text on the accent, wireRed = connection lines,
-// white = strongest text, ink = text, grey = quiet text, paper = display background, pale = lines, card = panels
-static Colour red, white, paper, pale, ink, grey, card, cyan, onRed, wireRed, wireDeep;
-struct Skin { const char* name; uint32 accent, deep, onAccent, wire, wireDeep; float hue, tint; };
+// ---- the typeface: Inter, medium and semibold, cut down to the letters used here and with digits of equal width ----
+/*
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+static const char* const interMedium[] = {
+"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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7sAAAAAAAAAAAAAAAD/gP+YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7sAAAAAAAAAAP+7AAD/Rv71AAAAAAAAAAD/rwAAAAAAAP+7AAAAAP+A/7sAAP+7/4wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP91AAAAAAAAAAAAAAAAAAAAAAAAAAAAAP9GAAAAAAAA/1oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/8YAAP/1/28AAP/pAAAAAAAA/+n/7wAAAAAAAAAAAAD/8gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/bwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//YAAAAAAAAAAAAAAAAAAP/0AAAAAAAAAAD/6gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/jP+YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/84AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAAAAAAAAUAAAAAAAD/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgANAAEATAAAAE4AUQBMAFMAcgBQAHQAdgBwAI4AlgBzAJkAmgB8AJwAnQB+AKAArACAAK8AsACNALMAuQCPALwAwwCWAMUAxQCeANwA3ACfAAEAAQDcAAUABQAFAAUABQAFAAUABwASABkAGQAEAAcABwAHAAcABwArAB0AAAAAABgAAAAAABgACAAVABoAAAAAAAAABAAEAAQABAAEAAQABAAlAAQAFAARAA0ACAAIAAgACAAIACQAIgAXAAwADAAeAAIAAgACAAIAAgACAAIAJwABAAEAAQABAAAAAQABAAEAAQABAB8AHAACAAkAAAAmAAkACQAJAAAACQAWAAAAAgACAAIAAQABAAEAAQABAAEAAQABABwACgAOABIABgADAAMAPAADAAMAAwALACEAIAALAAsACwATAAAAAQA7ADEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADUAOAAzADQAMwA0ADMANAAuAAAAAAA9ACMAAAAqAA8AAAAAABsAMAAsAC0ALQAwACwAKQApACkAKAAoAA8AAAAAADYANwAAAAAAEAAPAA8AGwAPABAADwAAAAAAMgAyADoALgAyAC8ALwAjAAAAOQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAQABANwABQAFAAUABQAFAAUABQAFAAEABAAEAAEAAQABAAEAAQABAAEABAABAAEAFAABAAEAFAAhAAEAAQABAAEAAQAEAAQABAAEAAQABAAEAAEABAABABEADQAJAAkACQAJAAkAGQAdABIADAAMABYABwAHAAcABwAHAAcABwAHAAEAAQACAAIAAgACAAIAAgACAAIAIgACAAEADwAAAB4ADwAPAA8AAAAYAAEAAQADAAMAAwACAAIAAgACAAIAAgACAAMAAgADAAsAAQAGAAgACAA0AAgACAAIAAoAHAAaAAoACgAKABcAAQACADMAJwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKwAuACkAKgApACoAKQAqAB8AAAAAADUAEwAAADIADgAAAAAAFQAmACMAJAAkACYAIwAgACAAIAAbABsADgAAAAAALAAtAAAAAAAQAA4ADgAVAA4AEAAOAA4AAAAoACgAMAAfACgAJQAlAC8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMQABAAAACgAmACgAAkRGTFQADmxhdG4AGAAEAAAAAP//AAAAAAAAAAAAAAAAAAEAAQAIAAMAAAAUAAMAAAAsAAJvcHN6ATgAAHdnaHQBAQABaXRhbAFAAAIABgASAB4AAQAAAAIBOQAOAAAAAQABAAABMwH0AAAAAwACAAIBQQAAAAAAAQAAAAA=", nullptr };
+static const char* const interBold[] = {
+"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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/OwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZAAAAAAAAAAAAAAAZ//EAGQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7sAAAAAAAAAAAAAAAD/gP+YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7sAAAAAAAAAAP+7AAD/Rv71AAAAAAAAAAD/rwAAAAAAAP+7AAAAAP+A/7sAAP+7/4wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP91AAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8rAAAAAAAA/0oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/8YAAP/1/28AAP/pAAAAAAAA/+n/7wAAAAAAAAAAAAD/8gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/bwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/+sAAAAAAAAAAAAAAAAAAP/yAAAAAAAAAAD/6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/jP+YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/84AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAD/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgANAAEATAAAAE4AUQBMAFMAcgBQAHQAdgBwAI4AlgBzAJkAmgB8AJwAnQB+AKAArACAAK8AsACNALMAuQCPALwAwwCWAMUAxQCeANwA3ACfAAEAAQDcAAUABQAFAAUABQAFAAUABwASABkAGQAEAAcABwAHAAcABwArAB0AAAAAABgAAAAAABgACAAVABoAAAAAAAAABAAEAAQABAAEAAQABAAlAAQAFAARAA0ACAAIAAgACAAIACQAIgAXAAwADAAeAAIAAgACAAIAAgACAAIAJwABAAEAAQABAAAAAQABAAEAAQABAB8AHAACAAkAAAAmAAkACQAJAAAACQAWAAAAAgACAAIAAQABAAEAAQABAAEAAQABABwACgAOABIABgADAAMAPAADAAMAAwALACEAIAALAAsACwATAAAAAQA7ADEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADUAOAAzADQAMwA0ADMANAAuAAAAAAA9ACMAAAAqAA8AAAAAABsAMAAsAC0ALQAwACwAKQApACkAKAAoAA8AAAAAADYANwAAAAAAEAAPAA8AGwAPABAADwAAAAAAMgAyADoALgAyAC8ALwAjAAAAOQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAQABANwABQAFAAUABQAFAAUABQAFAAEABAAEAAEAAQABAAEAAQABAAEABAABAAEAFAABAAEAFAAhAAEAAQABAAEAAQAEAAQABAAEAAQABAAEAAEABAABABEADQAJAAkACQAJAAkAGQAdABIADAAMABYABwAHAAcABwAHAAcABwAHAAEAAQACAAIAAgACAAIAAgACAAIAIgACAAEADwAAAB4ADwAPAA8AAAAYAAEAAQADAAMAAwACAAIAAgACAAIAAgACAAMAAgADAAsAAQAGAAgACAA0AAgACAAIAAoAHAAaAAoACgAKABcAAQACADMAJwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKwAuACkAKgApACoAKQAqAB8AAAAAADUAEwAAADIADgAAAAAAFQAmACMAJAAkACYAIwAgACAAIAAbABsADgAAAAAALAAtAAAAAAAQAA4ADgAVAA4AEAAOAA4AAAAoACgAMAAfACgAJQAlAC8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMQABAAAACgAmACgAAkRGTFQADmxhdG4AGAAEAAAAAP//AAAAAAAAAAAAAAAAAAEAAQAIAAMAAAAUAAMAAAAsAAJvcHN6ATgAAHdnaHQBAQABaXRhbAFAAAIABgASAB4AAQAAAAIBOQAOAAAAAQABAAABNAJYAAAAAwACAAIBQQAAAAAAAQAAAAA=", nullptr };
+struct Faces { // loaded while any window is open
+    Typeface::Ptr medium, bold; Faces() : medium(load(interMedium)), bold(load(interBold)) {}
+    static Typeface::Ptr load(const char* const* parts) { String all; for (; *parts != nullptr; ++parts) all << *parts; MemoryOutputStream out; Base64::convertFromBase64(out, all); return Typeface::createSystemTypefaceFor(out.getData(), out.getDataSize()); }
+};
+static Font face(float size, bool bold = false) { SharedResourcePointer<Faces> f; if (auto t = bold ? f->bold : f->medium) return Font(FontOptions(t).withHeight(size)); return bold ? face(size, true) : Font(FontOptions(size)); } // falls back to the computer's own typeface
+
+// ---- the look: flat surfaces, one accent colour, light or dark ----
+// The names are roles: red = accent, cyan = accent for text and small marks, onRed = text on the accent, white = strongest text, ink = text, grey = quiet text,
+// back = window, card = panels, paper = displays, field = buttons and dropdowns, pale = lines and empty tracks
+static Colour red, white, paper, pale, ink, grey, card, cyan, onRed, wireRed, wireDeep, back, field;
+struct Skin { const char* name; uint32 night, nightText, nightOn, day, dayText, dayOn; float hue, tone; };
 static const std::array<Skin, 4>& skins() {
-    static const std::array<Skin, 4> all { { { "Red", 0xffd92b3c, 0xffa01225, 0xffffffff, 0xffd92b3c, 0xff7d1a40, 0, 0 }, { "Blue", 0xff2a6fe0, 0xff123f9c, 0xffffffff, 0xff2a6fe0, 0xff1c2f7a, .605f, .085f },
-        { "Yellow", 0xfff2b200, 0xff8f5c00, 0xff2b2000, 0xffc98a00, 0xff7a4a00, .125f, .075f }, { "Green", 0xff1f9e58, 0xff0c5f35, 0xffffffff, 0xff1f9e58, 0xff0e5a4a, .395f, .075f } } }; return all;
+    static const std::array<Skin, 4> all { { { "Red", 0xfff0465a, 0xffff8794, 0xffffffff, 0xffd92b3c, 0xffb01a2c, 0xffffffff, .64f, .07f }, { "Blue", 0xff4f8ff7, 0xff93bbff, 0xff08111f, 0xff2a6be0, 0xff1b4fb0, 0xffffffff, .615f, .26f },
+        { "Yellow", 0xfff4c04a, 0xffffd98a, 0xff1f1703, 0xffe3a400, 0xff8a5e00, 0xff241a00, .11f, .10f }, { "Green", 0xff3fc98b, 0xff86e3ba, 0xff05170f, 0xff158a59, 0xff0c6a43, 0xffffffff, .45f, .17f } } }; return all;
 }
-static int skinNow = 0;
-static Colour tint(uint32 argb) { const Colour c(argb); const auto& k = skins()[(size_t) skinNow]; return k.tint <= 0 ? c : Colour::fromHSV(k.hue, k.tint + (1 - c.getBrightness()) * k.tint * 1.6f, c.getBrightness(), c.getFloatAlpha()); }
-static void setSkin(int i) {
-    skinNow = jlimit(0, (int) skins().size() - 1, i); const auto& k = skins()[(size_t) skinNow];
-    red = Colour(k.accent); cyan = Colour(k.deep); onRed = Colour(k.onAccent); wireRed = Colour(k.wire); wireDeep = Colour(k.wireDeep);
-    white = tint(0xff17181b); paper = tint(0xffcdd0d5); pale = tint(0xffb3b7be); ink = tint(0xff26282d); grey = tint(0xff5a5e67); card = tint(0xffe8eaed);
+static int skinNow = 0; static bool dark = true;
+static int lookNow() { return skinNow + (dark ? 0 : 16); }
+static void setSkin(int i, bool night = dark) {
+    skinNow = jlimit(0, (int) skins().size() - 1, i); dark = night; const auto& k = skins()[(size_t) skinNow];
+    const auto tone = [&](float brightness, float amount = 1.f) { return Colour::fromHSV(k.hue, k.tone * amount, brightness, 1.f); };
+    red = Colour(dark ? k.night : k.day); cyan = Colour(dark ? k.nightText : k.dayText); onRed = Colour(dark ? k.nightOn : k.dayOn); wireRed = red; wireDeep = cyan;
+    if (dark) { back = tone(.075f); card = tone(.118f); paper = tone(.082f); field = tone(.18f); pale = tone(.255f); grey = tone(.6f, .6f); ink = tone(.84f, .25f); white = tone(.97f, .1f); }
+    else { back = tone(.9f, .22f); card = tone(.985f, .06f); paper = tone(.945f, .16f); field = tone(.915f, .2f); pale = tone(.82f, .3f); grey = tone(.45f, .5f); ink = tone(.22f, .6f); white = tone(.1f, .7f); }
 }
 static const bool skinReady = (setSkin(0), true);
-static void glow(Graphics& g, const Path& p, float w = 2) {
-    const auto round = [](float x) { return PathStrokeType(x, PathStrokeType::curved, PathStrokeType::rounded); };
-    const auto soft = [](float x) { return PathStrokeType(x, PathStrokeType::beveled, PathStrokeType::rounded); };
-    g.setColour(red.withAlpha(.07f)); g.strokePath(p, soft(w * 6));
-    g.setColour(red.withAlpha(.14f)); g.strokePath(p, soft(w * 3.5f));
-    g.setColour(red.withAlpha(.35f)); g.strokePath(p, round(w * 2));
-    const auto b = p.getBounds();
-    g.setGradientFill(ColourGradient(red, b.getX(), b.getBottom(), cyan, b.getRight(), b.getY(), false)); g.strokePath(p, round(w));
-}
+static void glow(Graphics& g, const Path& p, float w = 2) { g.setColour(red); g.strokePath(p, PathStrokeType(w, PathStrokeType::curved, PathStrokeType::rounded)); } // a display's main line
 static void under(Graphics& g, Path p, float x0, float x1, float top, float base) {
     p.lineTo(x1, base); p.lineTo(x0, base); p.closeSubPath();
-    g.setGradientFill(ColourGradient(red.withAlpha(.32f), 0, top, red.withAlpha(0.f), 0, base, false)); g.fillPath(p);
+    g.setGradientFill(ColourGradient(red.withAlpha(.24f), 0, top, red.withAlpha(.04f), 0, base, false)); g.fillPath(p);
 }
-static void dot(Graphics& g, float x, float y, float r) {
-    g.setColour(cyan.withAlpha(.12f)); g.fillEllipse(x - r * 3, y - r * 3, r * 6, r * 6);
-    g.setColour(cyan.withAlpha(.3f)); g.fillEllipse(x - r * 1.8f, y - r * 1.8f, r * 3.6f, r * 3.6f);
-    g.setColour(white); g.fillEllipse(x - r, y - r, r * 2, r * 2);
-}
+static void dot(Graphics& g, float x, float y, float r) { g.setColour(paper); g.fillEllipse(x - r - 1.5f, y - r - 1.5f, r * 2 + 3, r * 2 + 3); g.setColour(white); g.fillEllipse(x - r, y - r, r * 2, r * 2); }
 
 static const Identifier hovId("hov"), posId("pos"), flashId("flash");
 static float prop(const Component& c, const Identifier& id) { return (float) (double) c.getProperties().getWithDefault(id, 0.0); }
@@ -2249,57 +2411,61 @@ template <class F> static void animate(Component& parent, F& mark) { // eases ho
     }
 }
 
+static const Identifier tabId("tab"); // buttons that switch between views are drawn as text with a line under the chosen one
+static Colour lift(Colour c, float by) { return c.interpolatedWith(white, by); }
 struct Flat : LookAndFeel_V4 {
     Flat() {
-        setColour(Label::textColourId, grey); setColour(TextEditor::textColourId, ink);
-        setColour(Slider::textBoxTextColourId, ink); setColour(Slider::textBoxBackgroundColourId, Colours::transparentWhite);
-        setColour(Slider::textBoxOutlineColourId, Colours::transparentWhite);
-        setColour(ComboBox::backgroundColourId, paper); setColour(ComboBox::textColourId, ink);
-        setColour(ComboBox::outlineColourId, pale); setColour(ComboBox::arrowColourId, red);
-        setColour(PopupMenu::backgroundColourId, card); setColour(PopupMenu::textColourId, ink);
-        setColour(PopupMenu::headerTextColourId, cyan); setColour(PopupMenu::highlightedBackgroundColourId, red); setColour(PopupMenu::highlightedTextColourId, onRed);
-        setColour(TooltipWindow::backgroundColourId, tint(0xffffffff)); setColour(TooltipWindow::textColourId, ink); setColour(TooltipWindow::outlineColourId, red.withAlpha(.5f));
-        setColour(TextButton::buttonColourId, paper); setColour(TextButton::textColourOffId, ink);
+        setColour(Label::textColourId, grey); setColour(TextEditor::textColourId, ink); setColour(Label::textWhenEditingColourId, white); setColour(TextEditor::highlightColourId, red.withAlpha(.35f)); setColour(TextEditor::highlightedTextColourId, white); setColour(CaretComponent::caretColourId, red);
+        setColour(Slider::textBoxTextColourId, ink); setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack); setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack); setColour(Slider::textBoxHighlightColourId, red.withAlpha(.35f));
+        setColour(ComboBox::backgroundColourId, field); setColour(ComboBox::textColourId, ink); setColour(ComboBox::outlineColourId, pale); setColour(ComboBox::arrowColourId, grey);
+        setColour(PopupMenu::backgroundColourId, field); setColour(PopupMenu::textColourId, ink); setColour(PopupMenu::headerTextColourId, grey); setColour(PopupMenu::highlightedBackgroundColourId, red); setColour(PopupMenu::highlightedTextColourId, onRed);
+        setColour(TextButton::buttonColourId, field); setColour(TextButton::textColourOffId, ink);
     }
     void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& sl) override {
         if (sl.getProperties().contains(posId)) pos = prop(sl, posId);
-        const float hv = prop(sl, hovId);
-        const float r = jmin(w, h) * .5f - 5, cx = x + w * .5f, cy = y + h * .5f, a = a0 + pos * (a1 - a0), in = r - 5;
-        Path back, value;
-        back.addCentredArc(cx, cy, r, r, 0, a0, a1, true); value.addCentredArc(cx, cy, r, r, 0, a0, a, true);
-        g.setColour(pale); g.strokePath(back, PathStrokeType(2.5f, PathStrokeType::curved, PathStrokeType::rounded));
-        if (hv > .01f) {
-            g.setGradientFill(ColourGradient(red.withAlpha(.28f * hv), cx, cy, red.withAlpha(0.f), cx, cy + r * 1.35f, true));
-            g.fillEllipse(cx - r * 1.35f, cy - r * 1.35f, r * 2.7f, r * 2.7f);
-        }
-        if (pos > .002f) glow(g, value, 2.4f + hv * .7f);
-        g.setGradientFill(ColourGradient(tint(0xfffafbfc), cx, cy - in, tint(0xffc3c7cd).brighter(hv * .1f), cx, cy + in, false));
-        g.fillEllipse(cx - in, cy - in, in * 2, in * 2);
-        g.setColour(white.withAlpha(.16f)); g.drawEllipse(cx - in, cy - in, in * 2, in * 2, 1);
-        g.setColour(white);
-        g.drawLine(cx + std::sin(a) * in * .4f, cy - std::cos(a) * in * .4f, cx + std::sin(a) * (in - 2), cy - std::cos(a) * (in - 2), 2);
+        const float hv = prop(sl, hovId), r = jmin(w, h) * .5f - 5, cx = x + w * .5f, cy = y + h * .5f, a = a0 + pos * (a1 - a0), line = jlimit(2.6f, 5.f, r * .15f), in = r - line - jlimit(1.8f, 5.f, r * .12f);
+        const float from = sl.getMinimum() < 0 && sl.getMaximum() > 0 ? a0 + (float) sl.valueToProportionOfLength(0) * (a1 - a0) : a0; // settings that go both ways start from their middle
+        Path track, value; track.addCentredArc(cx, cy, r, r, 0, a0, a1, true); g.setColour(pale); g.strokePath(track, PathStrokeType(line, PathStrokeType::curved, PathStrokeType::rounded));
+        if (std::abs(a - from) > .01f) { value.addCentredArc(cx, cy, r, r, 0, jmin(a, from), jmax(a, from), true); g.setColour(red); g.strokePath(value, PathStrokeType(line, PathStrokeType::curved, PathStrokeType::rounded)); }
+        g.setColour(lift(field, .05f + hv * .1f)); g.fillEllipse(cx - in, cy - in, in * 2, in * 2);
+        Path hand; hand.startNewSubPath(cx + std::sin(a) * in * .42f, cy - std::cos(a) * in * .42f); hand.lineTo(cx + std::sin(a) * (in - 1.5f), cy - std::cos(a) * (in - 1.5f)); g.setColour(white); g.strokePath(hand, PathStrokeType(jlimit(1.8f, 3.f, r * .1f), PathStrokeType::curved, PathStrokeType::rounded));
     }
+    Label* createSliderTextBox(Slider& s) override { auto* l = LookAndFeel_V4::createSliderTextBox(s); l->setFont(face(11.5f)); l->setBorderSize({}); return l; }
     void drawComboBox(Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& box) override {
-        const float hv = prop(box, hovId); const auto r = Rectangle<float>((float) w, (float) h).reduced(.5f);
-        g.setGradientFill(ColourGradient(tint(0xfff6f7f9), 0, 0, tint(0xffdcdfe3), 0, (float) h, false)); g.fillRoundedRectangle(r, 6);
-        g.setColour(box.findColour(ComboBox::outlineColourId).interpolatedWith(red, hv * .75f)); g.drawRoundedRectangle(r, 6, 1);
-        Path p; const float x = w - 12.f, y = h * .5f + hv;
-        p.startNewSubPath(x - 3.5f, y - 1.8f); p.lineTo(x, y + 1.8f); p.lineTo(x + 3.5f, y - 1.8f);
-        g.setColour(red.interpolatedWith(cyan, hv)); g.strokePath(p, PathStrokeType(1.5f, PathStrokeType::curved, PathStrokeType::rounded));
+        const float hv = prop(box, hovId); const auto r = Rectangle<float>((float) w, (float) h);
+        g.setColour(lift(field, hv * .09f)); g.fillRoundedRectangle(r, 4); if (box.findColour(ComboBox::outlineColourId) == red) { g.setColour(red); g.drawRoundedRectangle(r.reduced(.6f), 4, 1.2f); }
+        Path p; const float x = w - 11.f, y = h * .5f; p.startNewSubPath(x - 3, y - 1.5f); p.lineTo(x, y + 1.5f); p.lineTo(x + 3, y - 1.5f);
+        g.setColour(grey.interpolatedWith(white, hv)); g.strokePath(p, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded));
     }
-    Font getComboBoxFont(ComboBox&) override { return Font(FontOptions(13.f)); }
-    Font getTextButtonFont(TextButton&, int h) override { return Font(FontOptions(jmin(12.f, h * .62f), Font::bold)); }
-    Font getPopupMenuFont() override { return Font(FontOptions(14.f)); }
-    void drawPopupMenuBackground(Graphics& g, int w, int h) override {
-        g.fillAll(tint(0xfff1f2f4)); g.setColour(red.withAlpha(.5f)); g.drawRect(0, 0, w, h, 1);
-    }
+    void positionComboBoxText(ComboBox& box, Label& l) override { l.setBounds(4, 0, box.getWidth() - 22, box.getHeight()); l.setFont(getComboBoxFont(box)); l.setMinimumHorizontalScale(.82f); }
+    Font getComboBoxFont(ComboBox&) override { return face(12); }
+    Font getTextButtonFont(TextButton&, int h) override { return face(jmin(12.f, h * .64f)); }
+    Font getPopupMenuFont() override { return face(13); }
+    void drawPopupMenuBackground(Graphics& g, int w, int h) override { g.fillAll(field); g.setColour(pale); g.drawRect(0, 0, w, h, 1); }
+    void drawPopupMenuSectionHeader(Graphics& g, const Rectangle<int>& r, const String& t) override { g.setColour(grey); g.setFont(face(11.5f, true)); g.drawFittedText(t, r.getX() + 12, r.getY(), r.getWidth() - 16, r.getHeight() - 2, Justification::bottomLeft, 1); }
+    static TextLayout tipText(const String& t) { AttributedString a; a.setJustification(Justification::centredLeft); a.append(t, face(12.5f), ink); TextLayout l; l.createLayoutWithBalancedLineLengths(a, 300.f); return l; }
+    Rectangle<int> getTooltipBounds(const String& t, juce::Point<int> p, Rectangle<int> area) override { const auto l = tipText(t); const int w = (int) std::ceil(l.getWidth()) + 20, h = (int) std::ceil(l.getHeight()) + 14; return Rectangle<int>(p.x > area.getCentreX() ? p.x - w - 10 : p.x + 20, p.y > area.getCentreY() ? p.y - h - 6 : p.y + 8, w, h).constrainedWithin(area); }
+    void drawTooltip(Graphics& g, const String& t, int w, int h) override { g.fillAll(field); g.setColour(pale); g.drawRect(0, 0, w, h, 1); tipText(t).draw(g, Rectangle<float>(10, 7, w - 20.f, h - 14.f)); }
     void drawButtonBackground(Graphics& g, Button& b, const Colour& c, bool, bool down) override {
-        const float hv = prop(b, hovId); if (c.isTransparent()) { if (hv > .01f) { g.setColour(white.withAlpha(hv * .07f)); g.fillRoundedRectangle(b.getLocalBounds().toFloat(), 6); } return; }
-        const auto r = b.getLocalBounds().toFloat().reduced(down ? 1.5f : .5f); const bool lit = c == red;
-        const Colour base = lit ? red : tint(0xffe3e5e9);
-        g.setGradientFill(ColourGradient(base.brighter(.12f + hv * .2f), 0, 0, base.darker(lit ? .08f : .07f), 0, r.getBottom(), false)); g.fillRoundedRectangle(r, 5);
-        g.setColour((lit ? cyan : pale).interpolatedWith(cyan, hv).withAlpha(lit ? .6f : .5f + hv * .5f)); g.drawRoundedRectangle(r, 5, 1);
+        const float hv = prop(b, hovId); if (c.isTransparent()) return; const auto r = b.getLocalBounds().toFloat(); const bool lit = c == red;
+        if (b.getProperties().contains(tabId)) { if (lit) { g.setColour(red); g.fillRoundedRectangle(r.getX() + 4, r.getBottom() - 2, r.getWidth() - 8, 2, 1); } return; }
+        g.setColour(lift(lit ? red : field, (lit ? .12f : .09f) * hv + (down ? .05f : 0.f))); g.fillRoundedRectangle(r, 4);
     }
+    void drawButtonText(Graphics& g, TextButton& b, bool, bool) override {
+        const float hv = prop(b, hovId); const bool tab = b.getProperties().contains(tabId), on = b.getToggleState(), lit = b.findColour(TextButton::buttonColourId) == red;
+        g.setFont(tab ? face(jmin(12.f, b.getHeight() * .64f), lit) : getTextButtonFont(b, b.getHeight())); g.setColour((tab ? (lit ? white : grey.interpolatedWith(white, hv * .6f)) : b.findColour(on ? TextButton::textColourOnId : TextButton::textColourOffId)).withMultipliedAlpha(b.isEnabled() ? 1.f : .45f));
+        g.drawFittedText(b.getButtonText(), b.getLocalBounds().reduced(3, 0), Justification::centred, 2, .8f);
+    }
+};
+// a flat keyboard
+struct Keys : MidiKeyboardComponent {
+    using MidiKeyboardComponent::MidiKeyboardComponent;
+    static Colour ivory() { return dark ? Colour(0xffd6d9de) : Colour(0xffffffff); }
+    void drawWhiteNote(int n, Graphics& g, Rectangle<float> r, bool down, bool over, Colour, Colour) override {
+        r = r.reduced(.75f, 0); const Colour c = down ? red : over ? ivory().interpolatedWith(red, .22f) : ivory(); g.setColour(c); g.fillRoundedRectangle(r.withTrimmedTop(-4), 3);
+        if (n % 12 == 0) { g.setColour(down ? onRed : Colour(0xff70757e)); g.setFont(face(9)); g.drawText(getWhiteNoteText(n), r.withTrimmedBottom(3), Justification::centredBottom, false); }
+    }
+    void drawBlackNote(int, Graphics& g, Rectangle<float> r, bool down, bool over, Colour) override { const Colour c = dark ? back : Colour(0xff24262b); g.setColour(back); g.fillRect(r.expanded(.75f, 0)); g.setColour(down ? red : over ? c.interpolatedWith(red, .4f) : c.interpolatedWith(Colours::white, .06f)); g.fillRoundedRectangle(r.withTrimmedTop(-4), 2.5f); }
 };
 
 struct CurveEditor : Component {
@@ -2313,7 +2479,7 @@ struct CurveEditor : Component {
     void openShape(int i, const String& t) { route = i; title = t; n = proc.getShape(i); appear(*this); toFront(false); repaint(); }
     void open(int i) { lfo = i; route = -1; n = proc.getCurve(i); appear(*this); toFront(false); repaint(); }
     void changed() { if (route >= 0) { proc.setShape(route, n); if (onShape) onShape(); } else proc.setCurve(lfo, n); repaint(); }
-    Rectangle<float> graph() const { return getLocalBounds().toFloat().reduced(20).withTrimmedTop(30); }
+    Rectangle<float> graph() const { return getLocalBounds().toFloat().reduced(28).withTrimmedTop(34); }
     juce::Point<float> screen(float x, float y) const { auto g = graph(); return { g.getX() + x * g.getWidth(), g.getCentreY() - y * g.getHeight() * .5f }; }
     juce::Point<float> value(juce::Point<float> p) const {
         auto g = graph();
@@ -2355,16 +2521,13 @@ struct CurveEditor : Component {
         point = segment = -1; changed();
     }
     void paint(Graphics& g) override {
-        g.fillAll(card); g.setColour(red); g.drawRect(getLocalBounds(), 2);
-        g.setFont(15.f);
-        g.drawText(route >= 0 ? title : "LFO " + String(lfo + 1) + ": double-click adds or removes a point, drag a line to bend it", 20, 12, getWidth() - 200, 24, Justification::centredLeft);
-        if (route >= 0) { g.setFont(12.f); g.setColour(grey); g.drawText("Across: the source, low to high. Up: what comes out. Double-click for points, drag lines to bend.", 20, 32, 620, 16, Justification::centredLeft); }
-        g.setColour(pale);
-        for (int i = 0; i <= 8; ++i) g.drawLine({ screen(i / 8.f, 1), screen(i / 8.f, -1) });
-        for (int i = -2; i <= 2; ++i) g.drawLine({ screen(0, i / 2.f), screen(1, i / 2.f) });
+        g.setColour(card); g.fillRoundedRectangle(getLocalBounds().toFloat(), 10); g.setColour(pale); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 10, 1.f);
+        const auto area = graph(); g.setColour(paper); g.fillRoundedRectangle(area.expanded(8), 5); g.setColour(white); g.setFont(face(17, true)); g.drawText(route >= 0 ? title : "LFO " + String(lfo + 1) + " shape", 20, 10, getWidth() - 200, 26, Justification::centredLeft);
+        g.setFont(face(12)); g.setColour(grey); if (route >= 0) g.drawText("Across: the source, low to high. Up: what comes out. Double-click for points, drag lines to bend.", 20, 34, 620, 16, Justification::centredLeft); else g.drawText("Double-click adds or removes a point. Drag a line to bend it.", 130, 11, 420, 26, Justification::centredLeft);
+        g.setColour(pale.withAlpha(.55f)); for (int i = 0; i <= 8; ++i) g.drawLine({ screen(i / 8.f, 1), screen(i / 8.f, -1) }, 1.f); for (int i = -2; i <= 2; ++i) g.drawLine({ screen(0, i / 2.f), screen(1, i / 2.f) }, 1.f);
         Path path; path.startNewSubPath(screen(n.front().x, n.front().y));
         for (int i = 1; i <= 400; ++i) path.lineTo(screen(i / 400.f, curveAt(n, i / 400.f)));
-        glow(g, path, 2.5f); g.setColour(white);
+        { Path fill(path); const auto r = graph(); under(g, fill, r.getX(), r.getRight(), r.getY(), r.getBottom()); } glow(g, path, 2.5f); g.setColour(white);
         for (auto& p : n) g.fillEllipse(Rectangle<float>(11, 11).withCentre(screen(p.x, p.y)));
     }
 };
@@ -2386,9 +2549,9 @@ struct Overlay : Component {
     void show(int o) { osc = o; appear(*this); toFront(false); repaint(); }
     RangedAudioParameter* param() const { return proc.s.param[(size_t) oscBase(osc)]; }
     void frame(Graphics& g, const String& title) {
-        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12);
-        g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
-        g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold)));
+        g.setColour(card); g.fillRoundedRectangle(getLocalBounds().toFloat(), 10);
+        g.setColour(pale); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 10, 1.f);
+        g.setColour(white); g.setFont(face(17.f, true));
         g.drawText(title + (osc == 3 ? String("Spectral") : "Oscillator " + String::charToString((juce_wchar) ('A' + osc))), 22, 14, 400, 26, Justification::centredLeft);
     }
 };
@@ -2442,6 +2605,7 @@ struct Browser : Overlay, Timer {
         }
         setBank(c == 25 ? 2 : c > 55 ? 3 : c > 25 ? 1 : 0); show(o); }
     void setBank(int b) {
+        make.setTopLeftPosition(getWidth() - (b == 2 ? 516 : 320), 15);
         bank = b; hover = -1; scroll = 0; items.clear(); const auto& names = defs()[0].choices;
         if (b == 0) for (int i = 0; i < 25; ++i) items.push_back({ names[i], i, {} });
         if (b == 1) for (int i = 26; i < 56; ++i) items.push_back({ names[i], i, {} });
@@ -2452,7 +2616,7 @@ struct Browser : Overlay, Timer {
             for (auto& f : tablesIn(folderDir(), folderSel > 0)) items.push_back({ f.getFileNameWithoutExtension(), 25, f });
         }
         importer.setVisible(b == 2); folder.setVisible(b == 2);
-        for (int i = 0; i < 4; ++i) { tab[i].setColour(TextButton::buttonColourId, i == b ? red : paper); tab[i].setColour(TextButton::textColourOffId, i == b ? onRed : grey); }
+        for (int i = 0; i < 4; ++i) { tab[i].getProperties().set(tabId, 1); tab[i].setColour(TextButton::buttonColourId, i == b ? red : paper); tab[i].setColour(TextButton::textColourOffId, i == b ? onRed : grey); }
         repaint();
     }
     const Table* tableFor(const Item& it) {
@@ -2501,7 +2665,7 @@ struct Browser : Overlay, Timer {
             const auto r = cell(i).toFloat();
             g.setColour(on ? red.withAlpha(.35f) : i == hover ? white.withAlpha(.09f) : white.withAlpha(.03f)); g.fillRoundedRectangle(r, 6);
             if (auto* t = tableFor(it)) stack(g, *t, r.withWidth(42).reduced(6, 3), 1);
-            g.setFont(13.f); g.setColour(on || i == hover ? white : grey); g.drawText(it.name, r.withTrimmedLeft(50), Justification::centredLeft);
+            g.setFont(face(13.f)); g.setColour(on || i == hover ? white : grey); g.drawText(it.name, r.withTrimmedLeft(50), Justification::centredLeft);
         }
         if (bank == 2) {
             for (int i = folderScroll; i < jmin((int) folders.size(), folderScroll + 15); ++i) {
@@ -2509,17 +2673,17 @@ struct Browser : Overlay, Timer {
                 g.setColour(on ? red : i == folderHover ? white.withAlpha(.09f) : white.withAlpha(.03f)); g.fillRoundedRectangle(f, 6);
                 Path icon; icon.addRoundedRectangle(f.getX() + 10, f.getY() + 10, 15, 10, 1.5f); icon.addRoundedRectangle(f.getX() + 10, f.getY() + 8, 7, 4, 1); // folder shape
                 g.setColour(on ? onRed : cyan); g.fillPath(icon);
-                g.setFont(13.f); g.setColour(on ? onRed : i == folderHover ? white : ink); g.drawText(fd.name, f.withTrimmedLeft(32).withTrimmedRight(30), Justification::centredLeft);
-                g.setFont(11.f); g.setColour(on ? onRed.withAlpha(.8f) : grey); g.drawText(String(fd.count), f.withTrimmedRight(9), Justification::centredRight);
+                g.setFont(face(13.f)); g.setColour(on ? onRed : i == folderHover ? white : ink); g.drawText(fd.name, f.withTrimmedLeft(32).withTrimmedRight(30), Justification::centredLeft);
+                g.setFont(face(11.f)); g.setColour(on ? onRed.withAlpha(.8f) : grey); g.drawText(String(fd.count), f.withTrimmedRight(9), Justification::centredRight);
             }
             scrollBarAt(g, 191, (int) folders.size(), folderScroll); scrollBarAt(g, 392, (int) items.size(), scroll);
         }
         const Rectangle<float> r(410, 52, (float) getWidth() - 430, 531); g.setColour(paper); g.fillRoundedRectangle(r, 8);
-        if (items.empty()) { g.setColour(grey); g.setFont(14.f); g.drawFittedText(folderSel > 0 ? "This folder is empty.\nClick Import to add tables." : "No tables here yet.\nClick Import to add some, or Open folder to add folders of your own.", 204, 96, 180, 90, Justification::centred, 5); return; }
+        if (items.empty()) { g.setColour(grey); g.setFont(face(14.f)); g.drawFittedText(folderSel > 0 ? "This folder is empty.\nClick Import to add tables." : "No tables here yet.\nClick Import to add some, or Open folder to add folders of your own.", 204, 96, 180, 90, Justification::centred, 5); return; }
         if (show < 0) show = 0;
         if (auto* t = tableFor(items[(size_t) show])) stack(g, *t, r.reduced(24, 60), 16);
-        g.setColour(white); g.setFont(20.f); g.drawText(items[(size_t) show].name, r.reduced(20, 14), Justification::topLeft);
-        g.setColour(grey); g.setFont(12.f); g.drawText("Click to use, double-click to use and close", r.reduced(20, 14), Justification::bottomLeft); if (status.isNotEmpty()) { g.setColour(cyan); g.drawText(status, r.reduced(20, 14), Justification::bottomRight); g.setColour(grey); }
+        g.setColour(white); g.setFont(face(20.f)); g.drawText(items[(size_t) show].name, r.reduced(20, 14), Justification::topLeft);
+        g.setColour(grey); g.setFont(face(12.f)); g.drawText("Click to use, double-click to use and close", r.reduced(20, 14), Justification::bottomLeft); if (status.isNotEmpty()) { g.setColour(cyan); g.drawText(status, r.reduced(20, 14), Justification::bottomRight); g.setColour(grey); }
         if (auto* t = tableFor(items[(size_t) show])) g.drawText(t->frames == 1 ? String("1 frame: Position has no effect") : String(t->frames) + " frames", r.reduced(20, 19), Justification::topRight);
     }
 };
@@ -2529,8 +2693,8 @@ struct PresetBrowser : Overlay, Timer {
     TextButton action { "Save" }, newBank { "+ New bank" }, bringIn { "Import" }, folder { "Open folder" }; TextEditor name; std::function<void()> onLoad; std::unique_ptr<FileChooser> chooser;
     PresetBrowser(Crimson& c) : Overlay(c) {
         for (auto* b : { &action, &newBank, &bringIn, &folder }) addAndMakeVisible(b); addAndMakeVisible(name);
-        name.setFont(Font(FontOptions(14.f))); name.setInputRestrictions(60); name.setIndents(9, 6); name.setSelectAllWhenFocused(true); name.setEscapeAndReturnKeysConsumed(true);
-        name.setColour(TextEditor::backgroundColourId, tint(0xfffafbfc)); name.setColour(TextEditor::textColourId, white); name.setColour(TextEditor::outlineColourId, pale); name.setColour(TextEditor::focusedOutlineColourId, red); name.setColour(TextEditor::highlightColourId, red.withAlpha(.3f)); name.setColour(TextEditor::highlightedTextColourId, white); name.setColour(CaretComponent::caretColourId, red);
+        name.setFont(face(14.f)); name.setInputRestrictions(60); name.setIndents(9, 6); name.setSelectAllWhenFocused(true); name.setEscapeAndReturnKeysConsumed(true);
+        name.setColour(TextEditor::backgroundColourId, paper); name.setColour(TextEditor::textColourId, white); name.setColour(TextEditor::outlineColourId, pale); name.setColour(TextEditor::focusedOutlineColourId, red); name.setColour(TextEditor::highlightColourId, red.withAlpha(.3f)); name.setColour(TextEditor::highlightedTextColourId, white); name.setColour(CaretComponent::caretColourId, red);
         name.onReturnKey = [this] { commit(); }; name.onEscapeKey = [this] { setMode(0); }; name.onTextChange = [this] { refreshAction(); };
         action.onClick = [this] { commit(); }; newBank.onClick = [this] { setMode(mode == 2 ? 0 : 2); };
         folder.onClick = [] { Crimson::presetRoot().revealToUser(); };
@@ -2605,22 +2769,22 @@ struct PresetBrowser : Overlay, Timer {
     }
     static void barAt(Graphics& g, float x, int total, int pos) { if (total <= 13) return; const float h = 464, thumb = jmax(28.f, h * 13 / total), y = 58 + (h - thumb) * pos / float(total - 13); g.setColour(pale.withAlpha(.6f)); g.fillRoundedRectangle(x, 58, 5, h, 2.5f); g.setColour(red); g.fillRoundedRectangle(x, y, 5, thumb, 2.5f); }
     void paint(Graphics& g) override {
-        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
-        g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold))); g.drawText("Presets", 22, 14, 200, 26, Justification::centredLeft);
-        g.setColour(cyan); g.setFont(13.f); g.drawText(note, 226, 14, 300, 26, Justification::centredLeft);
+        g.setColour(card); g.fillRoundedRectangle(getLocalBounds().toFloat(), 10); g.setColour(pale); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 10, 1.f);
+        g.setColour(white); g.setFont(face(17.f, true)); g.drawText("Presets", 22, 14, 200, 26, Justification::centredLeft);
+        g.setColour(cyan); g.setFont(face(13.f)); g.drawText(note, 226, 14, 300, 26, Justification::centredLeft);
         for (int i = bankScroll; i < jmin((int) banks.size(), bankScroll + 13); ++i) {
             const auto r = bankCell(i).toFloat(); const bool on = i == bank; const auto& b = banks[(size_t) i];
             g.setColour(on ? red : i == hoverBank ? white.withAlpha(.09f) : white.withAlpha(.03f)); g.fillRoundedRectangle(r, 6);
             Path icon; icon.addRoundedRectangle(r.getX() + 10, r.getY() + 11, 15, 10, 1.5f); icon.addRoundedRectangle(r.getX() + 10, r.getY() + 9, 7, 4, 1); g.setColour(on ? onRed : cyan); g.fillPath(icon);
-            g.setFont(13.f); g.setColour(on ? onRed : ink); g.drawText(b.name, r.withTrimmedLeft(33).withTrimmedRight(32), Justification::centredLeft); g.setFont(11.f); g.setColour(on ? onRed.withAlpha(.8f) : grey); g.drawText(String(b.count), r.withTrimmedRight(10), Justification::centredRight);
+            g.setFont(face(13.f)); g.setColour(on ? onRed : ink); g.drawText(b.name, r.withTrimmedLeft(33).withTrimmedRight(32), Justification::centredLeft); g.setFont(face(11.f)); g.setColour(on ? onRed.withAlpha(.8f) : grey); g.drawText(String(b.count), r.withTrimmedRight(10), Justification::centredRight);
         }
         barAt(g, 207, (int) banks.size(), bankScroll); barAt(g, 811, (files.size() + 1) / 2, scroll); const File now = current();
         for (int i = scroll * 2; i < jmin(files.size(), scroll * 2 + 26); ++i) {
             const auto r = cell(i).toFloat(); const bool on = files[i] == now; g.setColour(on ? red.withAlpha(.35f) : i == hover ? white.withAlpha(.09f) : white.withAlpha(.03f)); g.fillRoundedRectangle(r, 6);
-            if (on) dot(g, r.getX() + 15, r.getCentreY(), 3); g.setFont(14.f); g.setColour(on || i == hover ? white : ink); g.drawText(files[i].getFileNameWithoutExtension(), r.withTrimmedLeft(28).withTrimmedRight(8), Justification::centredLeft);
+            if (on) dot(g, r.getX() + 15, r.getCentreY(), 3); g.setFont(face(14.f)); g.setColour(on || i == hover ? white : ink); g.drawText(files[i].getFileNameWithoutExtension(), r.withTrimmedLeft(28).withTrimmedRight(8), Justification::centredLeft);
         }
-        g.setColour(grey); g.setFont(14.f); if (files.isEmpty()) g.drawFittedText("No presets in this bank yet.\nType a name below and click Save to store the sound you have now.", 226, 200, 576, 60, Justification::centred, 3);
-        g.setFont(11.f); g.drawText(mode == 2 ? "NAME FOR THE NEW BANK" : mode == 1 ? "NEW NAME" : "SAVE THIS SOUND IN \"" + (bank < (int) banks.size() ? banks[(size_t) bank].name : String()).toUpperCase() + "\"", 228, 530, 460, 15, Justification::centredLeft);
+        g.setColour(grey); g.setFont(face(14.f)); if (files.isEmpty()) g.drawFittedText("No presets in this bank yet.\nType a name below and click Save to store the sound you have now.", 226, 200, 576, 60, Justification::centred, 3);
+        g.setFont(face(11.f)); g.drawText(mode == 2 ? "NAME FOR THE NEW BANK" : mode == 1 ? "NEW NAME" : "SAVE THIS SOUND IN \"" + (bank < (int) banks.size() ? banks[(size_t) bank].name : String()).toUpperCase() + "\"", 228, 530, 460, 15, Justification::centredLeft);
         g.drawText("Right-click a preset for more", 600, 530, 210, 15, Justification::centredRight);
     }
 };
@@ -2682,7 +2846,7 @@ struct WaveEditor : Overlay {
         for (int i = 0; i < 8; ++i) {
             const auto r = thumb(i); g.setColour(i == fr ? red.withAlpha(.3f) : white.withAlpha(.04f)); g.fillRoundedRectangle(r, 6);
             g.setColour(i == fr ? white : grey); g.strokePath(wave(i, r.reduced(8, 20)), PathStrokeType(1.3f));
-            g.setFont(11.f); g.drawText(String(i + 1), r.reduced(6, 3), Justification::topLeft);
+            g.setFont(face(11.f)); g.drawText(String(i + 1), r.reduced(6, 3), Justification::topLeft);
         }
     }
 };
@@ -2757,15 +2921,15 @@ struct FilterEditor : Component {
         p.startNewSubPath(area.getX(), at(0).y); p.lineTo(at(0)); for (int i = 0; i + 1 < BANDS; ++i) { const auto a = at(i), b = at(i + 1); const float lo = jmin(a.y, b.y), hi = jmax(a.y, b.y); p.cubicTo({ a.x + (b.x - a.x) / 3, jlimit(lo, hi, a.y + (b.y - at(i - 1).y) / 6) }, { b.x - (b.x - a.x) / 3, jlimit(lo, hi, b.y - (at(i + 2).y - a.y) / 6) }, b); } p.lineTo(area.getRight(), at(BANDS - 1).y); return p;
     }
     void paint(Graphics& g) override {
-        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f);
-        g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold))); g.drawText("Draw filter " + String(k + 1), 22, 14, 160, 26, Justification::centredLeft);
-        const float morph = proc.s.visRes[k].load(); g.setFont(12.f); g.setColour(grey); // where Reso sits between the two shapes
+        g.setColour(card); g.fillRoundedRectangle(getLocalBounds().toFloat(), 10); g.setColour(pale); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 10, 1.f);
+        g.setColour(white); g.setFont(face(17.f, true)); g.drawText("Draw filter " + String(k + 1), 22, 14, 160, 26, Justification::centredLeft);
+        const float morph = proc.s.visRes[k].load(); g.setFont(face(12.f)); g.setColour(grey); // where Reso sits between the two shapes
         g.drawText("A", 196, 14, 12, 26, Justification::centred); g.drawText("B", 310, 14, 12, 26, Justification::centred); g.setColour(pale); g.fillRoundedRectangle(212, 25, 94, 4, 2); g.setColour(red); g.fillRoundedRectangle(212, 25, 94 * morph, 4, 2); dot(g, 212 + 94 * morph, 27, 3);
         g.setColour(grey); g.drawText("Reso morphs A into B", 334, 14, 150, 26, Justification::centredLeft);
-        if (over >= 0) { g.setColour(cyan); g.setFont(Font(FontOptions(13.f, Font::bold))); const float db = overY * 60 - 48; g.drawText(hzText(bandHz(over) * shift()) + "   " + (overY < .01f ? String("silent") : (db > 0 ? "+" : "") + String(db, 1) + " dB"), 500, 14, 170, 26, Justification::centredRight); }
+        if (over >= 0) { g.setColour(cyan); g.setFont(face(13.f, true)); const float db = overY * 60 - 48; g.drawText(hzText(bandHz(over) * shift()) + "   " + (overY < .01f ? String("silent") : (db > 0 ? "+" : "") + String(db, 1) + " dB"), 500, 14, 170, 26, Justification::centredRight); }
         g.setColour(paper); g.fillRoundedRectangle(area, 8);
         Graphics::ScopedSaveState keep(g);
-        for (int db : { 12, 0, -12, -24, -36 }) { const float y = area.getBottom() - (db + 48) / 60.f * area.getHeight(); g.setColour(db == 0 ? grey.withAlpha(.6f) : pale); g.drawHorizontalLine((int) y, area.getX(), area.getRight()); g.setColour(grey); g.setFont(11.f); g.drawText((db > 0 ? "+" : "") + String(db), 18, (int) y - 7, 32, 14, Justification::centredRight); }
+        for (int db : { 12, 0, -12, -24, -36 }) { const float y = area.getBottom() - (db + 48) / 60.f * area.getHeight(); g.setColour(db == 0 ? grey.withAlpha(.6f) : pale); g.drawHorizontalLine((int) y, area.getX(), area.getRight()); g.setColour(grey); g.setFont(face(11.f)); g.drawText((db > 0 ? "+" : "") + String(db), 18, (int) y - 7, 32, 14, Justification::centredRight); }
         for (float hz : { 30.f, 100.f, 300.f, 1000.f, 3000.f, 10000.f }) { const float u = (std::log2(hz / shift() / 25) * 4 + .5f) / BANDS; if (u < 0 || u > 1) continue; const float x = area.getX() + u * area.getWidth(); g.setColour(pale); g.drawVerticalLine((int) x, area.getY(), area.getBottom()); g.setColour(grey); g.drawText(hz < 1000 ? String((int) hz) : String((int) (hz / 1000)) + "k", (int) x - 24, (int) area.getBottom() + 5, 48, 14, Justification::centred); }
         g.reduceClipRegion(area.getSmallestIntegerContainer());
         if (spectrum != nullptr) { // the sound playing now, faint in the background
@@ -2776,7 +2940,7 @@ struct FilterEditor : Component {
         const Path main = curve(side); under(g, main, area.getX(), area.getRight(), area.getY(), area.getBottom()); glow(g, main, 2.6f);
         if (heard.size() > 1) { Path p; for (size_t i = 0; i < heard.size(); ++i) { const float y = area.getBottom() - jlimit(0.f, 1.f, (20 * std::log10(heard[i] + 1.0e-5f) + 48) / 60) * area.getHeight(), x = area.getX() + i * area.getWidth() / (heard.size() - 1); if (i == 0) p.startNewSubPath(x, y); else p.lineTo(x, y); } g.setColour(white.withAlpha(.55f)); g.strokePath(p, PathStrokeType(1.1f)); }
         if (over >= 0) { g.setColour(white.withAlpha(.12f)); g.drawVerticalLine((int) px((float) over), area.getY(), area.getBottom()); dot(g, px((float) over), area.getBottom() - now(side)[over].load() * area.getHeight(), 4); }
-        g.setColour(grey); g.setFont(11.f); g.drawText("Coloured: your drawing.  Thin dark line: what you'll hear.  Grey: the other shape", area.reduced(12, 8), Justification::bottomRight);
+        g.setColour(grey); g.setFont(face(11.f)); g.drawText("Coloured: your drawing.  Thin line: what you'll hear.  Grey: the other shape", area.reduced(12, 8), Justification::bottomRight);
     }
 };
 
@@ -2855,7 +3019,7 @@ struct DragHandle : TextButton {
         {
             Graphics g(tag);
             g.setColour(red); g.fillRoundedRectangle(0, 0, 68, 26, 13);
-            g.setColour(onRed); g.setFont(13.f);
+            g.setColour(onRed); g.setFont(face(13.f));
             const String name = lfoOf(lfo) >= 0 ? "LFO " + String(lfoOf(lfo) + 1) : lfo <= 8 ? "Macro " + String(lfo - 4) : FXONLY ? String("Level") : "Env " + String(lfo == 9 ? 2 : lfo - 10);
             g.drawText(name, 0, 0, 68, 26, Justification::centred);
         }
@@ -2893,7 +3057,7 @@ struct SpectralEditor : Overlay, FileDragAndDropTarget {
     }
     ~SpectralEditor() override { letGo(); }
     bool sampled() const { return proc.s.sampled(osc); }
-    void look(int v) { view = v; for (int i = 0; i < 2; ++i) { tab[i].setColour(TextButton::buttonColourId, i == v ? red : paper); tab[i].setColour(TextButton::textColourOffId, i == v ? onRed : ink); } for (auto& t : tool) t.setVisible(v == 1); repaint(); }
+    void look(int v) { view = v; for (int i = 0; i < 2; ++i) { tab[i].getProperties().set(tabId, 1); tab[i].setColour(TextButton::buttonColourId, i == v ? red : paper); tab[i].setColour(TextButton::textColourOffId, i == v ? onRed : ink); } for (auto& t : tool) t.setVisible(v == 1); repaint(); }
     void open(int o) {
         const int k[K] = { oscBase(o) + 2, oscBase(o) + 3, SA2 + o, SSC + o, SNO + o, SST + o, SEN + o, STM + o, SLO + o, SHI + o, SMX + o }, m[M] = { o == 3 ? (int) OD + 1 : SPM + o, SM2 + o, SLP + o };
         osc = o; std::copy(k, k + K, ids); std::copy(m, m + M, modeIds);
@@ -2955,17 +3119,17 @@ struct SpectralEditor : Overlay, FileDragAndDropTarget {
     void mouseUp(const MouseEvent&) override { if (view == 0) letGo(); else if (last >= 0) done(); last = -1; }
     void visibilityChanged() override { if (! isVisible()) letGo(); }
     void paintSample(Graphics& g) {
-        if (! sampled()) { g.setColour(ink); g.setFont(Font(FontOptions(16.f, Font::bold))); g.drawText("Drop a sample here", area.withTrimmedBottom(26), Justification::centred); g.setColour(grey); g.setFont(13.f); g.drawText("or click to pick one. Any sound works: a voice, drums, a whole song.", area.withTrimmedTop(26), Justification::centred); return; }
+        if (! sampled()) { g.setColour(ink); g.setFont(face(16.f, true)); g.drawText("Drop a sample here", area.withTrimmedBottom(26), Justification::centred); g.setColour(grey); g.setFont(face(13.f)); g.drawText("or click to pick one. Any sound works: a voice, drums, a whole song.", area.withTrimmedTop(26), Justification::centred); return; }
         const auto clip = proc.s.clip[osc]; const auto parts = proc.s.clipSpec[osc]; if (clip == nullptr || parts == nullptr) return; Graphics::ScopedSaveState keep(g); Path round; round.addRoundedRectangle(area, 8); g.reduceClipRegion(round);
         g.drawImage(picture(osc), spec); const int len = clip->getNumSamples(); const float* d = clip->getReadPointer(0); const float loud = jmax(.01f, clip->getMagnitude(0, len));
         g.setColour(pale.withAlpha(.7f)); g.fillRect(area.getX(), spec.getBottom(), area.getWidth(), 4.f); Path w; for (int side = 0; side < 2; ++side) for (int i = 0; i <= 446; ++i) { const int x = side ? 446 - i : i; float peak = 0; const int from = int((int64) x * len / 447), n = len / 447; for (int j = 0; j < 24; ++j) peak = jmax(peak, std::abs(d[jmin(len - 1, from + j * n / 24)])); const juce::Point<float> p(wave.getX() + x * 2, wave.getCentreY() + (side ? 1 : -1) * (peak / loud * 17 + .5f)); if (i == 0 && side == 0) w.startNewSubPath(p); else w.lineTo(p); } w.closeSubPath(); g.setColour(red.withAlpha(.75f)); g.fillPath(w);
         const float a = area.getX() + jmin(proc.s.v(SST + osc), proc.s.v(SEN + osc)) * area.getWidth(), b = area.getX() + jmax(proc.s.v(SST + osc), proc.s.v(SEN + osc)) * area.getWidth(), lo = cutY(SLO + osc), hi = cutY(SHI + osc); const bool cutLo = proc.s.v(SLO + osc) > 20.5f, cutHi = proc.s.v(SHI + osc) < 19900;
         g.setColour(card.withAlpha(.72f)); g.fillRect(Rectangle<float>(area.getX(), area.getY(), a - area.getX(), area.getHeight())); g.fillRect(Rectangle<float>(b, area.getY(), area.getRight() - b, area.getHeight())); if (cutLo) g.fillRect(Rectangle<float>(a, lo, b - a, spec.getBottom() - lo)); if (cutHi) g.fillRect(Rectangle<float>(a, spec.getY(), b - a, hi - spec.getY()));
-        g.setFont(10.f); for (float hz : { 100.f, 1000.f, 10000.f }) { const float y = spec.getBottom() - Spectrogram::upOf(hz) * spec.getHeight(); g.setColour(white.withAlpha(.12f)); g.drawHorizontalLine((int) y, area.getX(), area.getRight()); g.setColour(ink.withAlpha(.75f)); g.drawText(hz < 1000 ? "100" : hz < 5000 ? "1k" : "10k", (int) area.getX() + 5, (int) y - 12, 30, 11, Justification::centredLeft); }
+        g.setFont(face(10.f)); for (float hz : { 100.f, 1000.f, 10000.f }) { const float y = spec.getBottom() - Spectrogram::upOf(hz) * spec.getHeight(); g.setColour(white.withAlpha(.12f)); g.drawHorizontalLine((int) y, area.getX(), area.getRight()); g.setColour(ink.withAlpha(.75f)); g.drawText(hz < 1000 ? "100" : hz < 5000 ? "1k" : "10k", (int) area.getX() + 5, (int) y - 12, 30, 11, Justification::centredLeft); }
         for (float x : { a, b }) { const float side = x == a ? 1.f : -1.f; g.setColour(cyan); g.fillRect(x - (x == a ? 0.f : 2.f), area.getY(), 2.f, area.getHeight()); Path flag; flag.addTriangle(x, area.getY(), x + side * 11, area.getY(), x, area.getY() + 14); g.fillPath(flag); flag.clear(); flag.addTriangle(x, area.getBottom(), x + side * 11, area.getBottom(), x, area.getBottom() - 14); g.fillPath(flag); }
         for (float y : { lo, hi }) { const float in = jlimit(spec.getY() + 1, spec.getBottom() - 1, y); if (y == lo ? cutLo : cutHi) { g.setColour(cyan.withAlpha(.7f)); g.fillRect(a, in - .5f, b - a, 1.f); } g.setColour(cyan); g.fillRoundedRectangle(area.getRight() - 24, jlimit(spec.getY() + 2, spec.getBottom() - 8, in - 3), 20, 6, 3); }
         Spectrogram::head(g, area.getX() + proc.s.visPos[osc].load() * area.getWidth(), area.getY(), area.getBottom());
-        const String name = proc.clipName(osc) + "   " + String(parts->seconds, 1) + " s"; g.setFont(Font(FontOptions(11.f, Font::bold))); const float wide = GlyphArrangement::getStringWidth(Font(FontOptions(11.f, Font::bold)), name) + 16; const Rectangle<float> badge(area.getX() + 40, area.getY() + 7, wide, 18); g.setColour(card.withAlpha(.8f)); g.fillRoundedRectangle(badge, 5); g.setColour(ink); g.drawText(name, badge, Justification::centred);
+        const String name = proc.clipName(osc) + "   " + String(parts->seconds, 1) + " s"; g.setFont(face(11.f, true)); const float wide = GlyphArrangement::getStringWidth(face(11.f, true), name) + 16; const Rectangle<float> badge(area.getX() + 40, area.getY() + 7, wide, 18); g.setColour(card.withAlpha(.8f)); g.fillRoundedRectangle(badge, 5); g.setColour(ink); g.drawText(name, badge, Justification::centred);
     }
     void paint(Graphics& g) override {
         frame(g, "Spectral: "); g.setColour(paper); g.fillRoundedRectangle(area, 8);
@@ -2980,10 +3144,10 @@ struct SpectralEditor : Overlay, FileDragAndDropTarget {
             Path p; for (int i = 0; i < 32; ++i) { const float x = area.getX() + (i + .5f) * area.getWidth() / 32, y = area.getBottom() - proc.s.harm[osc][i].load() * area.getHeight(); if (i == 0) p.startNewSubPath(area.getX(), y); p.lineTo(x, y); if (i == 31) p.lineTo(area.getRight(), y); }
             glow(g, p, 2);
         }
-        g.setColour(grey); g.setFont(12.f); g.drawText(view == 1 ? "Low harmonics are on the left" : "Drag to scrub. Drag the flags to set start and end, or the right edge to cut lows and highs.", view == 1 ? 660 : 250, 274, view == 1 ? 254 : 664, 22, Justification::centredRight);
+        g.setColour(grey); g.setFont(face(12.f)); g.drawText(view == 1 ? "Low harmonics are on the left" : "Drag to scrub. Drag the flags to set start and end, or the right edge to cut lows and highs.", view == 1 ? 660 : 250, 274, view == 1 ? 254 : 664, 22, Justification::centredRight);
         const Rectangle<float> boxes[4] = { { 22, 304, 302, 126 }, { 332, 304, 132, 126 }, { 466 + 4, 304, 124, 126 }, { 602, 304, 312, 126 } }; const String heads[4] = { "SOURCE", "EFFECT 1" + tag(ids[1]), "EFFECT 2" + tag(ids[2]), "TONE" };
-        for (int i = 0; i < 4; ++i) { const auto r = boxes[i]; g.setColour(white.withAlpha(.03f)); g.fillRoundedRectangle(r, 8); g.setColour(pale); g.drawRoundedRectangle(r, 8, 1); g.setColour((i == 1 && tag(ids[1]).isNotEmpty()) || (i == 2 && tag(ids[2]).isNotEmpty()) ? cyan : grey); g.setFont(Font(FontOptions(11.f, Font::bold))); g.drawText(heads[i], (int) r.getX() + 12, i == 1 || i == 2 ? 308 : 310, 118, 14, Justification::centredLeft); }
-        const char* names[K] = { "Position", "", "", "Scan", "Breath", "Start", "End", "Timbre", "Low cut", "High cut", "FX mix" }; g.setFont(12.f);
+        for (int i = 0; i < 4; ++i) { const auto r = boxes[i]; g.setColour(white.withAlpha(.03f)); g.fillRoundedRectangle(r, 8); g.setColour(pale); g.drawRoundedRectangle(r, 8, 1); g.setColour((i == 1 && tag(ids[1]).isNotEmpty()) || (i == 2 && tag(ids[2]).isNotEmpty()) ? cyan : grey); g.setFont(face(11.f, true)); g.drawText(heads[i], (int) r.getX() + 12, i == 1 || i == 2 ? 308 : 310, 118, 14, Justification::centredLeft); }
+        const char* names[K] = { "Position", "", "", "Scan", "Breath", "Start", "End", "Timbre", "Low cut", "High cut", "FX mix" }; g.setFont(face(12.f));
         for (int i = 0; i < K; ++i) if (*names[i] != 0) { const String t = tag(ids[i]); g.setColour(t.isEmpty() ? grey : cyan); g.drawFittedText(names[i] + t, knob[i].getX() - 3, 333, knob[i].getWidth() + 6, 15, Justification::centred, 1, .7f); }
     }
 };
@@ -3062,11 +3226,11 @@ struct Matrix : Component {
     }
     void mouseWheelMove(const MouseEvent&, const MouseWheelDetails& w) override { scroll = jlimit(0, jmax(0, (int) rows().size() - 12), scroll + (w.deltaY < 0 ? 1 : -1)); }
     void paint(Graphics& g) override {
-        const auto r = rows(); const auto mouse = getMouseXYRelative(); g.setFont(Font(FontOptions(11.f, Font::bold))); g.setColour(grey);
+        const auto r = rows(); const auto mouse = getMouseXYRelative(); g.setFont(face(11.f, true)); g.setColour(grey);
         const char* titles[6] = { "SOURCE", "LIVE", "SHAPE", "DIRECTION", "AMOUNT", "DESTINATION" }; const int xs[6] = { 20, 150, 236, 314, 420, 674 };
         for (int i = 0; i < 6; ++i) g.drawText(titles[i], xs[i], 44, 140, 18, Justification::centredLeft);
-        if (r.empty()) { g.setFont(14.f); g.drawText("No connections yet. Drag an LFO, envelope or macro onto a knob, or add one here.", 0, 200, getWidth(), 30, Justification::centred); }
-        scroll = jlimit(0, jmax(0, (int) r.size() - 12), scroll); g.setFont(13.f);
+        if (r.empty()) { g.setFont(face(14.f)); g.drawText("No connections yet. Drag an LFO, envelope or macro onto a knob, or add one here.", 0, 200, getWidth(), 30, Justification::centred); }
+        scroll = jlimit(0, jmax(0, (int) r.size() - 12), scroll); g.setFont(face(13.f));
         for (int k = scroll; k < jmin((int) r.size(), scroll + 12); ++k) {
             const int row = r[(size_t) k], y = 70 + (k - scroll) * 30, src = row < 0 ? lfoSource(-1 - row) : proc.s.src[row].load(); const bool over = mouse.y >= y && mouse.y < y + 30 && mouse.x >= 0 && mouse.x < getWidth();
             g.setColour(white.withAlpha(over ? .08f : k % 2 ? .035f : .015f)); g.fillRoundedRectangle(12, (float) y + 1, (float) getWidth() - 24, 28, 6);
@@ -3153,7 +3317,7 @@ struct MakerEditor : Overlay, Timer, FileDragAndDropTarget {
         frames.addItemList({ "Auto", "256", "128", "64", "32", "16", "8", "4", "1" }, 1); frames.setTooltip("How many steps Position moves through. Auto uses as many as the sound needs, and there are never more than the recording has cycles"); phases.addItemList({ "Auto", "As recorded", "Matched" }, 1); phases.setTooltip("Matched lines up every harmonic from frame to frame, so sweeping Position never thins out");
         level.addItemList({ "Even", "As recorded" }, 1); level.setTooltip("Even makes every frame equally loud. As recorded keeps fades"); spread.addItemList({ "In time", "By change" }, 1); spread.setTooltip("In time follows the recording. By change gives more frames to the parts where the sound changes most");
         for (auto* b : { &method, &frames, &phases, &level, &spread }) b->onChange = [this] { if (! filling) { read(); convert(); } };
-        for (auto* t : { &pitch, &name }) { addAndMakeVisible(t); t->setFont(Font(FontOptions(t == &pitch ? 13.f : 14.f))); t->setIndents(8, t == &pitch ? 4 : 6); t->setSelectAllWhenFocused(true); t->setEscapeAndReturnKeysConsumed(true); t->setColour(TextEditor::backgroundColourId, tint(0xfffafbfc)); t->setColour(TextEditor::textColourId, white); t->setColour(TextEditor::outlineColourId, pale); t->setColour(TextEditor::focusedOutlineColourId, red); t->setColour(TextEditor::highlightColourId, red.withAlpha(.3f)); t->setColour(TextEditor::highlightedTextColourId, white); t->setColour(CaretComponent::caretColourId, red); t->onEscapeKey = [this] { showSettings(); giveAwayKeyboardFocus(); }; }
+        for (auto* t : { &pitch, &name }) { addAndMakeVisible(t); t->setFont(face(t == &pitch ? 13.f : 14.f)); t->setIndents(8, t == &pitch ? 4 : 6); t->setSelectAllWhenFocused(true); t->setEscapeAndReturnKeysConsumed(true); t->setColour(TextEditor::backgroundColourId, paper); t->setColour(TextEditor::textColourId, white); t->setColour(TextEditor::outlineColourId, pale); t->setColour(TextEditor::focusedOutlineColourId, red); t->setColour(TextEditor::highlightColourId, red.withAlpha(.3f)); t->setColour(TextEditor::highlightedTextColourId, white); t->setColour(CaretComponent::caretColourId, red); t->onEscapeKey = [this] { showSettings(); giveAwayKeyboardFocus(); }; }
         pitch.setInputRestrictions(8); pitch.setTooltip("The note in the recording. It is found for you. To correct it, type a note such as F2, or a frequency such as 87.3, and empty it to go back"); pitch.onReturnKey = [this] { giveAwayKeyboardFocus(); }; pitch.onFocusLost = [this] { typedPitch(); };
         half.setTooltip("One octave down: two cycles in every frame"); twice.setTooltip("One octave up: half as much in every frame. Use it if the wavetable plays an octave too high"); half.onClick = [this] { octave(.5f); }; twice.onClick = [this] { octave(2); };
         name.setInputRestrictions(60); name.onTextChange = [this] { m().name = name.getText(); dress(); }; name.onReturnKey = [this] { keep(); giveAwayKeyboardFocus(); };
@@ -3244,12 +3408,12 @@ struct MakerEditor : Overlay, Timer, FileDragAndDropTarget {
         const void* now = m().source.get(); if (now == peaksOf) return; peaksOf = now; peaks.assign((size_t) wave.getWidth(), { 0.f, 0.f }); if (now == nullptr) return; const auto& x = m().source->x; float top = 1e-6f; for (float v : x) top = jmax(top, std::abs(v)); const double per = x.size() / (double) peaks.size();
         for (size_t c = 0; c < peaks.size(); ++c) { float lo = 1, hi = -1; for (size_t i = (size_t) (c * per), e = jmin(x.size(), jmax(i + 1, (size_t) ((c + 1) * per))); i < e; ++i) { lo = jmin(lo, x[i]); hi = jmax(hi, x[i]); } peaks[c] = lo <= hi ? std::make_pair(lo / top, hi / top) : std::make_pair(0.f, 0.f); }
     }
-    void heading(Graphics& g, const String& t, Rectangle<float> r) const { g.setColour(paper); g.fillRoundedRectangle(r, 8); g.setColour(grey); g.setFont(Font(FontOptions(11.f, Font::bold))); g.drawText(t, r.reduced(12, 7), Justification::topLeft); }
+    void heading(Graphics& g, const String& t, Rectangle<float> r) const { g.setColour(paper); g.fillRoundedRectangle(r, 8); g.setColour(grey); g.setFont(face(11.f, true)); g.drawText(t, r.reduced(12, 7), Justification::topLeft); }
     void paintWave(Graphics& g) {
         const int st = proc.tape.state.load(); const float mid = wave.getCentreY() + 4, tall = wave.getHeight() * .5f - 16; g.setColour(paper); g.fillRoundedRectangle(wave, 8); if (inside) { g.setColour(red.withAlpha(.16f)); g.fillRoundedRectangle(wave, 8); g.setColour(red); g.drawRoundedRectangle(wave.reduced(1), 8, 1.5f); }
-        const auto centred = [&](const String& big, const String& little) { g.setColour(white); g.setFont(Font(FontOptions(16.f, Font::bold))); g.drawText(big, wave.withTrimmedBottom(54).withTrimmedTop(20), Justification::centred); g.setColour(grey); g.setFont(13.f); g.drawFittedText(little, wave.withTrimmedTop(58).reduced(60, 2).toNearestInt(), Justification::centredTop, 2); };
+        const auto centred = [&](const String& big, const String& little) { g.setColour(white); g.setFont(face(16.f, true)); g.drawText(big, wave.withTrimmedBottom(54).withTrimmedTop(20), Justification::centred); g.setColour(grey); g.setFont(face(13.f)); g.drawFittedText(little, wave.withTrimmedTop(58).reduced(60, 2).toNearestInt(), Justification::centredTop, 2); };
         if (st == 1) { centred("Waiting for sound", "Play one long, low note on this mixer track. Recording starts by itself"); return; }
-        if (st == 2) { const auto& t = proc.tape; const int n = jmin(t.size.load(), (int) t.L.size()); const double span = jmax(t.sr * 4, (double) n), per = span / wave.getWidth(); Path p; for (int c = 0; c < (int) wave.getWidth() && (c + 1) * per < n; ++c) { float hi = 0; const int step = jmax(1, int(per / 64)); for (int i = int(c * per); i < int((c + 1) * per); i += step) hi = jmax(hi, std::abs(t.L[(size_t) i]), std::abs(t.R[(size_t) i])); hi = jmin(1.f, hi); p.addRectangle(wave.getX() + c, mid - hi * tall - .5f, 1.f, hi * tall * 2 + 1); } g.setColour(red); g.fillPath(p); g.fillEllipse(wave.getX() + 12, wave.getY() + 9, 9, 9); g.setColour(white); g.setFont(13.f); g.drawText("Recording  " + String(n / t.sr, 1) + " s.  Stops by itself when it goes quiet", wave.reduced(28, 5), Justification::topLeft); return; }
+        if (st == 2) { const auto& t = proc.tape; const int n = jmin(t.size.load(), (int) t.L.size()); const double span = jmax(t.sr * 4, (double) n), per = span / wave.getWidth(); Path p; for (int c = 0; c < (int) wave.getWidth() && (c + 1) * per < n; ++c) { float hi = 0; const int step = jmax(1, int(per / 64)); for (int i = int(c * per); i < int((c + 1) * per); i += step) hi = jmax(hi, std::abs(t.L[(size_t) i]), std::abs(t.R[(size_t) i])); hi = jmin(1.f, hi); p.addRectangle(wave.getX() + c, mid - hi * tall - .5f, 1.f, hi * tall * 2 + 1); } g.setColour(red); g.fillPath(p); g.fillEllipse(wave.getX() + 12, wave.getY() + 9, 9, 9); g.setColour(white); g.setFont(face(13.f)); g.drawText("Recording  " + String(n / t.sr, 1) + " s.  Stops by itself when it goes quiet", wave.reduced(28, 5), Justification::topLeft); return; }
         if (m().source == nullptr) { if (worker.busy.load() > 0) { bar(g); return; } centred(FXONLY ? "Press Record, or drop a sound here" : "Press Use this sound, or drop a sound here", "Best results: one held note, C1 to C3, 1 to 4 seconds, dry, loud but not clipping"); return; }
         scan(); const float a = toX(partA()), b = toX(partB()); Path in, out; for (size_t c = 0; c < peaks.size(); ++c) { const float x = wave.getX() + c; (x >= a && x < b ? in : out).addRectangle(x, mid - peaks[c].second * tall - .4f, 1.f, (peaks[c].second - peaks[c].first) * tall + .8f); } g.setColour(grey.withAlpha(.35f)); g.fillPath(out); g.setColour(red.withAlpha(.1f)); g.fillRect(a, wave.getY(), b - a, wave.getHeight()); g.setColour(red.withAlpha(.85f)); g.fillPath(in);
         if (ready() && m().result->method != 4 && m().result->pitch.found) { // the note it heard, over time
@@ -3257,23 +3421,23 @@ struct MakerEditor : Overlay, Timer, FileDragAndDropTarget {
         }
         if (canTrim()) for (float x : { a, b }) { g.setColour(cyan); g.fillRect(x - 1, wave.getY(), 2.f, wave.getHeight()); g.fillRoundedRectangle(x - 4, wave.getCentreY() - 12, 8, 24, 3); g.setColour(onRed.withAlpha(.8f)); g.fillRect(x - .5f, wave.getCentreY() - 6, 1.f, 12.f); }
         if (cursor >= 0) { g.setColour(white); g.fillRect(a + cursor * (b - a) - .75f, wave.getY(), 1.5f, wave.getHeight()); }
-        g.setColour(grey); g.setFont(11.5f); g.drawText(m().source->name + "   " + String(m().source->seconds(), 2) + " s", wave.reduced(12, 5), Justification::topLeft); if (canTrim()) g.drawText("Drag the edges to choose the part to use. Double-click for auto", wave.reduced(12, 5), Justification::topRight); if (worker.busy.load() > 0) bar(g);
+        g.setColour(grey); g.setFont(face(11.5f)); g.drawText(m().source->name + "   " + String(m().source->seconds(), 2) + " s", wave.reduced(12, 5), Justification::topLeft); if (canTrim()) g.drawText("Drag the edges to choose the part to use. Double-click for auto", wave.reduced(12, 5), Justification::topRight); if (worker.busy.load() > 0) bar(g);
     }
     void bar(Graphics& g) const { const Rectangle<float> r(wave.getX() + 8, wave.getBottom() - 9, wave.getWidth() - 16, 4); g.setColour(pale); g.fillRoundedRectangle(r, 2); g.setColour(red); g.fillRoundedRectangle(r.withWidth(jmax(6.f, r.getWidth() * jlimit(0.f, 1.f, worker.progress.load()))), 2); }
     void paintLook(Graphics& g) { // every frame, back to front, with the one being heard picked out
-        heading(g, "WAVETABLE", look); if (! ready()) { g.setColour(grey); g.setFont(13.f); g.drawText("Nothing here yet", look, Justification::centred); return; } const auto& r = *m().result; const auto& t = *r.table; g.setColour(grey); g.setFont(11.5f); g.drawText(r.frames == 1 ? String("1 frame") : String(r.frames) + " frames", look.reduced(12, 7), Justification::topRight);
+        heading(g, "WAVETABLE", look); if (! ready()) { g.setColour(grey); g.setFont(face(13.f)); g.drawText("Nothing here yet", look, Justification::centred); return; } const auto& r = *m().result; const auto& t = *r.table; g.setColour(grey); g.setFont(face(11.5f)); g.drawText(r.frames == 1 ? String("1 frame") : String(r.frames) + " frames", look.reduced(12, 7), Justification::topRight);
         const auto box = look.reduced(14, 12).withTrimmedTop(18); const float w = box.getWidth() * .78f, h = box.getHeight() * .16f; const auto line = [&](float z) { Path p; const float x0 = box.getX() + z * (box.getWidth() - w), y0 = box.getBottom() - h - z * (box.getHeight() - 2 * h); for (int i = 0; i <= 150; ++i) { const float y = y0 - t.get(z, 2, i / 151.f) * h, x = x0 + w * i / 150.f; if (i == 0) p.startNewSubPath(x, y); else p.lineTo(x, y); } return p; };
         const int layers = jmin(22, jmax(1, r.frames)); for (int k = layers; --k >= 0;) { const float z = layers > 1 ? k / float(layers - 1) : .5f; g.setColour(red.interpolatedWith(cyan, z).withAlpha(layers == 1 ? 1.f : .4f + .4f * (1 - z))); g.strokePath(line(z), PathStrokeType(1.2f)); } if (proc.hearing.load() != 0 && cursor >= 0 && layers > 1) { g.setColour(white); g.strokePath(line(cursor), PathStrokeType(2.f)); }
     }
     void paint(Graphics& g) override {
-        g.setColour(tint(0xfce6e8eb)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 12); g.setColour(red.withAlpha(.6f)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 12, 1.5f); g.setColour(white); g.setFont(Font(FontOptions(17.f, Font::bold))); g.drawText("Make a wavetable", 22, 14, 300, 26, Justification::centredLeft);
-        g.setColour(grey); g.setFont(12.f); g.drawText(FXONLY ? "Turns whatever plays on this mixer track into a wavetable for Crimson" : "Turns the sound you have made, or any recording, into a wavetable", FXONLY ? 306 : 466, 52, FXONLY ? 510 : 354, 27, Justification::centredLeft);
+        g.setColour(card); g.fillRoundedRectangle(getLocalBounds().toFloat(), 10); g.setColour(pale); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 10, 1.f); g.setColour(white); g.setFont(face(17.f, true)); g.drawText("Make a wavetable", 22, 14, 300, 26, Justification::centredLeft);
+        g.setColour(grey); g.setFont(face(12.f)); g.drawText(FXONLY ? "Turns whatever plays on this mixer track into a wavetable for Crimson" : "Turns the sound you have made, or any recording, into a wavetable", FXONLY ? 306 : 466, 52, FXONLY ? 510 : 354, 27, Justification::centredLeft);
         if (g.clipRegionIntersects(wave.expanded(8).getSmallestIntegerContainer())) paintWave(g); if (g.clipRegionIntersects(look.getSmallestIntegerContainer())) paintLook(g);
-        heading(g, "SOUND CHECK", sheet); heading(g, "SETTINGS", knobs); if (! ready()) { g.setColour(grey); g.setFont(13.f); g.drawFittedText("Advice about your recording shows up here:\nits note, brightness, length, noise and level.", sheet.reduced(20).toNearestInt(), Justification::centred, 4); }
+        heading(g, "SOUND CHECK", sheet); heading(g, "SETTINGS", knobs); if (! ready()) { g.setColour(grey); g.setFont(face(13.f)); g.drawFittedText("Advice about your recording shows up here:\nits note, brightness, length, noise and level.", sheet.reduced(20).toNearestInt(), Justification::centred, 4); }
         else { float y = sheet.getY() + 27; for (auto& c : m().result->checks) { const Colour col = c.grade == 0 ? Colour(0xff2f9e62) : c.grade == 1 ? Colour(0xffc98a12) : Colour(0xffd3313f); const Rectangle<float> dot(sheet.getX() + 12, y + 8, 15, 15); g.setColour(col); g.fillEllipse(dot); g.setColour(Colours::white); const auto q = dot.getCentre(); Path p; if (c.grade == 0) { p.startNewSubPath(q.x - 3.2f, q.y + .2f); p.lineTo(q.x - .8f, q.y + 2.6f); p.lineTo(q.x + 3.4f, q.y - 2.4f); g.strokePath(p, PathStrokeType(1.7f)); } else { g.fillRoundedRectangle(q.x - .95f, q.y - 4.2f, 1.9f, 5.4f, .9f); g.fillEllipse(q.x - 1.1f, q.y + 2.2f, 2.2f, 2.2f); }
-            g.setColour(white); g.setFont(Font(FontOptions(12.5f, Font::bold))); g.drawText(c.title, Rectangle<float>(sheet.getX() + 36, y, 74, 31), Justification::centredLeft); g.setColour(ink); g.setFont(12.f); g.drawFittedText(c.text, Rectangle<float>(sheet.getX() + 110, y, sheet.getWidth() - 118, 31).toNearestInt(), Justification::centredLeft, 2, .9f); y += 32; } }
-        g.setColour(ink); g.setFont(12.5f); const char* rows[6] = { "Method", "Note", "Frames", "Phases", "Level", "Order" }; for (int i = 0; i < 6; ++i) g.drawText(rows[i], 382, 242 + i * 38, 62, 25, Justification::centredLeft); g.drawText("Name", 22, 490, 46, 30, Justification::centredLeft);
-        g.setColour(pale); g.fillRect(22, 530, 796, 1); g.setColour(sayBad ? Colour(0xffd3313f) : cyan); g.setFont(13.f); g.drawFittedText(say, sayArea(), Justification::centredLeft, 2, .9f); if (FXONLY) { g.setColour(grey); g.setFont(12.5f); g.drawText("Saved wavetables appear in the Crimson synth, under User in the table browser", 124, 544, 690, 28, Justification::centredLeft); }
+            g.setColour(white); g.setFont(face(12.5f, true)); g.drawText(c.title, Rectangle<float>(sheet.getX() + 36, y, 74, 31), Justification::centredLeft); g.setColour(ink); g.setFont(face(12.f)); g.drawFittedText(c.text, Rectangle<float>(sheet.getX() + 110, y, sheet.getWidth() - 118, 31).toNearestInt(), Justification::centredLeft, 2, .9f); y += 32; } }
+        g.setColour(ink); g.setFont(face(12.5f)); const char* rows[6] = { "Method", "Note", "Frames", "Phases", "Level", "Order" }; for (int i = 0; i < 6; ++i) g.drawText(rows[i], 382, 242 + i * 38, 62, 25, Justification::centredLeft); g.drawText("Name", 22, 490, 46, 30, Justification::centredLeft);
+        g.setColour(pale); g.fillRect(22, 530, 796, 1); g.setColour(sayBad ? Colour(0xffd3313f) : cyan); g.setFont(face(13.f)); g.drawFittedText(say, sayArea(), Justification::centredLeft, 2, .9f); if (FXONLY) { g.setColour(grey); g.setFont(face(12.5f)); g.drawText("Saved wavetables appear in the Crimson synth, under User in the table browser", 124, 544, 690, 28, Justification::centredLeft); }
     }
 };
 struct Manual : Component {
@@ -3292,31 +3456,32 @@ struct Manual : Component {
         { "Quick start", "Put Crimson FX on any mixer track. Every effect starts turned down, so nothing changes until you turn something up.\nTurn up Mix on an effect to hear it. Distortion uses Drive, and the compressor uses Amount. The Mix knob at the top blends the whole chain with the untouched sound, and Gain sets the volume, with no change in the middle.\nTo store your settings, click Save. Effect presets have their own folder, separate from the synth's." },
         { "Effects", "The bar at the top is the order your sound goes through. Drag an effect to move it, or click it to switch it off.\nFor bitcrushing, turn Bits down or Crush up on the distortion.\nLow cut and High cut on the delay and reverb choose which part of the sound echoes.\nColour tunes any sound to a key or chord, so noise and drums become musical. Pick the key and scale, then turn up Mix." },
         { "Make wavetables", "Click Make wavetable at the top, then Record, and play one long, low note on this mixer track. Recording starts when sound arrives and stops when it goes quiet. You can drop an audio file on the window instead.\nThe sound check tells you how well it will work. Best is a single held note between C1 and C3, 1 to 4 seconds long, dry, and loud without clipping. Turn off reverb and delay first, because they blur one frame into the next. Chords don't work well.\nClick Play original and Play wavetable to compare them. If the wavetable is an octave off, click /2 or x2.\nSave puts it in the User bank of the Crimson synth. Export saves a WAV that opens in other wavetable synths such as Serum and Vital." },
-        { "Stereo", "Most effects keep a sound as wide as it came in, so a mono track stays mono. Press STEREO at the top to spread it across left and right, and use the knob above it to set how wide. Bass stays in the middle, and it still sounds right on a mono speaker." },
+        { "Stereo", "Most effects keep a sound as wide as it came in, so a mono track stays mono. Press Stereo at the top to spread it across left and right, and use the knob above it to set how wide. Bass stays in the middle, and it still sounds right on a mono speaker." },
         { "LFOs", "There are six, two on each card. Click a tab to see one, or drag the tab onto any knob.\nPick a shape, or Draw your own. Set a tempo sync and the LFO follows your song, so it lands in the same place every time you press play." },
-        { "Level", "Level follows how loud the incoming sound is. Drag the LEVEL button onto a knob so the sound moves its own effects: add Drive on loud hits, or drag the ring down on a reverb's Mix so it ducks out of the way and swells in the gaps." },
-        { "Modulation", "Drag a DRAG button, LEVEL, or M1 to M4 for macros, onto any knob or dropdown.\nDrag the outer ring of the knob to set the amount. Right-click for bipolar, unipolar up or down, or to remove it.\nEach control takes up to four sources at once, and their movements add together. MATRIX lists every connection and lets you reshape each one." },
-        { "Skins", "The four coloured dots under the name change the look. Your choice is shared with the Crimson synth." } };
+        { "Level", "Level follows how loud the incoming sound is. Drag the Level button onto a knob so the sound moves its own effects: add Drive on loud hits, or drag the ring down on a reverb's Mix so it ducks out of the way and swells in the gaps." },
+        { "Modulation", "Drag a Drag button, Level, or M1 to M4 for macros, onto any knob or dropdown.\nDrag the outer ring of the knob to set the amount. Right-click for bipolar, unipolar up or down, or to remove it.\nEach control takes up to four sources at once, and their movements add together. The Matrix tab lists every connection and lets you reshape each one." },
+        { "Skins", "The four coloured dots under the name change the colour, and the half circle beside them switches between light and dark. Your choice is shared with the Crimson synth." } };
         const std::vector<Section> forSynth = {
         { "Quick start", "Play the keyboard at the bottom, or MIDI from your music software.\nClick Init twice for a clean saw wave to build from. Click the preset name at the top to browse your presets, or use the arrows beside it to step through them.\nTo store a sound, click Save, choose a bank, type a name and press Enter. Right-click a preset to rename, move or delete it.\nDrag knobs up or down. Hover over a macro or the Gain knob to see its value.\nDrag the bottom-right corner to resize the window." },
-        { "Oscillators", "A, B and C sit on the SYNTH tab. Turn up Level to hear one. The dropdown beside its name picks the type:\nWavetable: click the table name to browse, or Edit to draw your own. Position moves through the table and Warp changes its shape.\nWarps marked Other use another oscillator, even one with Level at zero: A listens to B, and B and C listen to A. Other 2 makes A and B listen to C, and C listen to B.\nSpectral: reshapes the harmonics of a table or sample. Click the display for the full editor. Its knobs can be modulated too: drag an LFO up onto them.\nSample: plays a sample across the keys. Granular: plays it as many tiny overlapping pieces.\nSemi tunes in semitones and Fine in cents. Right-click Semi for Harmonics and Ratio tuning.\nUnison stacks copies and Detune spreads them. The last dropdown chooses which filter it goes to." },
+        { "Oscillators", "A, B and C sit on the Synth tab. Turn up Level to hear one. The dropdown beside its name picks the type:\nWavetable: click the table name to browse, or Edit to draw your own. Position moves through the table and Warp changes its shape.\nWarps marked Other use another oscillator, even one with Level at zero: A listens to B, and B and C listen to A. Other 2 makes A and B listen to C, and C listen to B.\nSpectral: reshapes the harmonics of a table or sample. Click the display for the full editor. Its knobs can be modulated too: drag an LFO up onto them.\nSample: plays a sample across the keys. Granular: plays it as many tiny overlapping pieces.\nSemi tunes in semitones and Fine in cents. Phase slides the wave along its cycle, which you hear when something moves it. Right-click Semi for Harmonics and Ratio tuning.\nUnison stacks copies and Detune spreads them. The last dropdown chooses which filter it goes to." },
         { "Wavetable banks", "Simple Shapes holds the basics, Complex Tables holds evolving harmonic sounds, Gritty Tables holds growls, screeches and dirty basses, and User holds your own.\nHover to preview, click to use, double-click to use and close. Import adds wavetables, and turns ordinary recordings into wavetables.\nIn User, click Open folder and put folders of tables inside. Each one shows up as its own bank." },
         { "Make wavetables", "Click Make on an oscillator. Use this sound plays one clean note of the sound you have built, filters and effects included, and turns it into a wavetable. Or click Load audio, or drop a recording onto an oscillator. To record another plugin, put Crimson FX on its mixer track.\nThe sound check tells you how well a recording will work. Best is a single held note between C1 and C3, 1 to 4 seconds long, dry, and loud without clipping. Reverb and delay blur one frame into the next, and chords don't work well.\nDrag the edges of the recording to choose the part to use. Click Play original and Play wavetable to compare them. If the wavetable is an octave off, click /2 or x2, or type the note.\nUse on A, B or C saves the table to the User bank and loads it. Move like the original adds an LFO that sweeps through it in the time the recording took. Clear the rest resets everything else, so your filters and effects are not applied twice.\nExport saves a WAV that opens in other wavetable synths such as Serum and Vital. To export any other table, click Edit, then Export." },
         { "Filters", "F1, F2 and F3 switch between the three filters. Drag on the graph to set cutoff and resonance.\nPick Draw to make your own filter. Draw two shapes, A and B, and the Reso knob (now called A to B) morphs between them. Put an LFO on it to animate the filter. Reset puts cutoff and resonance back.\nOn comb filters, Reset becomes Tune, which matches the comb to the notes you play.\nKey makes the cutoff follow the notes you play. Velocity makes it follow how hard you play.\nEnv > F1, F2 and F3 set how far envelope 2 moves each filter. F1 can feed F2 or F3, and F2 can feed F3." },
         { "Envelopes and LFOs", "Envelope 1 shapes the volume and 2 shapes the filters. 3 and 4 are free to assign. Drag the points to shape them.\nEvery note has its own envelopes. On effects, which all notes share, they start with the first key and run until every key is up. Gain is the exception: it follows each note.\nTo curve an envelope or LFO, hold a line on its graph and drag up or down. Double-click a line to straighten it.\nThere are six LFOs, two on each card. Click a tab to see one, or drag the tab straight onto a control.\nEach LFO has a shape, a target, tempo sync and a mode. Draw opens the curve editor.\nRetrig restarts with each note, One Shot runs once, and Free keeps running between notes.\nThe Chaos shapes wander without ever repeating. Lorenz flips between two sides, and Rossler circles with sudden kicks.\nIn the curve editor, double-click to add or remove a point and drag a line to bend it." },
-        { "Modulation", "Drag a DRAG button, or M1 to M4 for macros, onto any knob or dropdown.\nDrag the outer ring of the knob to set the amount. Up or right is positive, down or left is negative. Hold Shift for fine control.\nRight-click for bipolar (both ways), unipolar up, unipolar down, or to remove it.\nThe bright dot on the ring shows where the control is right now. Each control takes up to four sources at once, such as an LFO and an envelope, and their movements add together. Just drag another one on. Right-click to change or remove each one, or to choose which one the ring sets.\nThin lines join each source to what it moves. Point at a knob or source to pick out its lines. Change or hide them with the Lines button on the MATRIX page." },
+        { "Key track LFOs", "Set an LFO's third dropdown to Key Track and it runs at the pitch of the note you play instead of at a set speed. It is so fast that you hear it as tone and not as movement.\nTranspose sets how far above or below the note it runs: -12 is an octave down, and 0 is the same pitch. Tune adjusts that in cents. The display shows its speed for the last note.\nDrag it onto Phase for clean FM that stays in tune. Try a Transpose of 0, 12 or 19, and turn the ring to make it brighter.\nIt also works on Position, Warp, Level, Semi, Fine, Cutoff, Reso, Gain, Sub and Noise. On Cutoff it growls. Semi and Fine can pull the note off pitch, so use Phase when it has to stay in tune.\nAt a Transpose of -24 or lower it gives a flutter or wobble that is faster on high notes.\nIt follows bends and glides, and each note has its own. Effects are shared by all notes, so it doesn't move them." },
+        { "Modulation", "Drag a Drag button, or M1 to M4 for macros, onto any knob or dropdown.\nDrag the outer ring of the knob to set the amount. Up or right is positive, down or left is negative. Hold Shift for fine control.\nRight-click for bipolar (both ways), unipolar up, unipolar down, or to remove it.\nThe bright dot on the ring shows where the control is right now. Each control takes up to four sources at once, such as an LFO and an envelope, and their movements add together. Just drag another one on. Right-click to change or remove each one, or to choose which one the ring sets.\nThin lines join each source to what it moves. Point at a knob or source to pick out its lines. Change or hide them with the Lines button on the MATRIX page." },
         { "Matrix", "Lists every connection. Click the source to change it, click the direction to switch it, drag the bar to set the amount, and click x to remove it.\nShape redraws the movement on its way to the target. Drag the little graph up or down to bend it, or click it for steps, S curves, hills and your own drawing." },
-        { "Effects", "The bar at the top is the order your sound goes through. Drag an effect to move it, or click it to switch it off.\nThe STEREO button at the top spreads a mono sound across left and right, and the knob above it sets how wide.\nTurn up Mix to hear most effects. The compressor uses Amount. For bitcrushing, turn Bits down or Crush up on the distortion.\nLow cut and High cut on the delay and reverb choose which part of the sound goes into them. The dry sound is not changed.\nColour moves harmonics onto the notes of a chord or scale, for bright, musical basses. Lows under From stay untouched, Ring lets notes sustain, and Follow takes its key from what you play.\nTry the Spring reverb with short, sharp sounds." },
-        { "Arp and extras", "ARP holds the arpeggiator, glide and voice settings. Poly plays chords with a separate volume envelope for every note, Mono plays one note, and Legato slides between held notes without restarting. Pick a direction, then set the speed or a tempo sync.\nEXTRA holds a fourth, spectral oscillator, a simple sample layer, and the sub and noise." },
+        { "Effects", "The bar at the top is the order your sound goes through. Drag an effect to move it, or click it to switch it off.\nThe Stereo button at the top spreads a mono sound across left and right, and the knob above it sets how wide.\nTurn up Mix to hear most effects. The compressor uses Amount. For bitcrushing, turn Bits down or Crush up on the distortion.\nLow cut and High cut on the delay and reverb choose which part of the sound goes into them. The dry sound is not changed.\nColour moves harmonics onto the notes of a chord or scale, for bright, musical basses. Lows under From stay untouched, Ring lets notes sustain, and Follow takes its key from what you play.\nTry the Spring reverb with short, sharp sounds." },
+        { "Arp and extras", "Arp holds the arpeggiator, glide and voice settings. Poly plays chords with a separate volume envelope for every note, Mono plays one note, and Legato slides between held notes without restarting. Pick a direction, then set the speed or a tempo sync.\nExtra holds a fourth, spectral oscillator, a simple sample layer, and the sub and noise." },
         { "Spectral oscillator", "Set an oscillator's type to Spectral, then click Samples, or drop an audio file onto it and choose Play as a sample. The sample is taken apart into its frequencies, so its speed, pitch and tone can each change without touching the others.\nDrag across the picture to scrub through the sound. Click it for the full editor.\nScan sets speed and direction: 1x is normal, the middle freezes the sound and left plays backwards. Start and End choose the part that plays, and Play sets whether it loops, goes back and forth, or stops.\nTimbre shifts the character without changing the note. Two effects can run at once: try Snap to tune any sound to your notes, Bend and Spread for metallic tones, Smear to wash it out, and Vocode or Mask to shape it with another oscillator.\nEverything can be moved by LFOs, envelopes and macros." },
-        { "Skins", "The four coloured dots under the CRIMSON name change the look: red, blue, yellow or green. Your choice is remembered for next time and never changes your sounds." },
+        { "Skins", "The four coloured dots under the Crimson name change the colour: red, blue, yellow or green. The half circle beside them switches between light and dark. Your choice is remembered for next time and never changes your sounds." },
         { "Tips", "If a sound crackles, lower Unison, use fewer Draw filters, or raise the buffer size in your music software.\nIf a modulated knob will not move, it may already be at the end of its range.\nIf there is no sound, check that an oscillator's Level, the Cutoff and Gain are up." } }; const auto& sections = FXONLY ? forEffect : forSynth;
         int y = 0, k = 0;
         for (auto& p : sections) {
             AttributedString a; a.setLineSpacing(5);
-            a.append(String(p.first) + "\n", Font(FontOptions(18.f, Font::bold)), white); a.append(p.second, Font(FontOptions(14.f)), tint(0xff3a3d44));
+            a.append(String(p.first) + "\n", face(18.f, true), white); a.append(p.second, face(14.f), ink);
             TextLayout t; t.createLayout(a, 700); content.text.push_back(t); content.tops.push_back(y);
-            auto* link = links.add(new TextButton(p.first)); addAndMakeVisible(link); link->setBounds(12, 40 + k * (sections.size() > 12 ? 31 : 34), 150, 26);
+            auto* link = links.add(new TextButton(p.first)); addAndMakeVisible(link); link->setBounds(12, 36 + k * (sections.size() > 12 ? 28 : 34), 150, 24);
             link->onClick = [this, y] { view.setViewPosition(0, y); };
             y += (int) t.getHeight() + 38; ++k;
         }
@@ -3345,36 +3510,39 @@ struct Chain : Component { // drag to reorder, click to switch on or off
         const uint64 now = proc.chain.load() ^ ((uint64) proc.bypass.load() << 40) ^ (held >= 0 ? 1ull << 60 : 0); const bool changed = now != seen; seen = now; return moving || changed;
     }
     void paint(Graphics& g) override {
-        for (int i = 0; i < 8; ++i) { Path p; const float x = i * (float) step + 98; p.startNewSubPath(x, 11); p.lineTo(x + 4, 15); p.lineTo(x, 19); g.setColour(grey); g.strokePath(p, PathStrokeType(1.5f)); }
+        for (int i = 0; i < 8; ++i) { Path p; const float x = i * (float) step + 98; p.startNewSubPath(x, 11); p.lineTo(x + 4, 15); p.lineTo(x, 19); g.setColour(pale); g.strokePath(p, PathStrokeType(1.5f, PathStrokeType::curved, PathStrokeType::rounded)); }
         for (int pass = 0; pass < 2; ++pass) for (int w = 0; w < 9; ++w) {
             if ((w == held) != (pass == 1)) continue;
                         const bool on = ((proc.bypass.load() >> w) & 1) == 0; const Rectangle<float> r(xs[w] + 1, 2, 93, 26);
-            if (w == held && moved) { g.setColour(red.withAlpha(.25f)); g.fillRoundedRectangle(r.expanded(3), 9); }
-            g.setGradientFill(ColourGradient(on ? red.brighter(.25f) : card, 0, 2, on ? red : paper, 0, 28, false)); g.fillRoundedRectangle(r, 7);
-            g.setColour(on ? cyan.withAlpha(.6f) : pale); g.drawRoundedRectangle(r, 7, 1);
-            g.setColour(on ? onRed : grey); g.setFont(Font(FontOptions(12.5f, Font::bold))); g.drawText(name(w), r, Justification::centred);
+            if (w == held && moved) { g.setColour(red); g.drawRoundedRectangle(r.expanded(1), 6, 1.5f); }
+            g.setColour(on ? field : card); g.fillRoundedRectangle(r, 5); g.setColour(on ? red : pale); g.fillEllipse(r.getX() + 9, r.getCentreY() - 2.5f, 5, 5);
+            g.setColour(on ? white : grey); g.setFont(face(11.5f)); g.drawText(name(w), r.withTrimmedLeft(18).withTrimmedRight(3), Justification::centredLeft);
         }
     }
 };
 struct Shade : Component {
     std::function<void()> onClick;
-    void paint(Graphics& g) override { g.fillAll(tint(0xff33363c)); }
+    void paint(Graphics& g) override { g.fillAll(Colours::black); }
     void mouseDown(const MouseEvent&) override { onClick(); }
 };
 struct Swatch : Button { // a skin's colour; click to wear it
     int skin = 0; Swatch() : Button("") {}
     void paintButton(Graphics& g, bool over, bool) override {
-        const bool on = skin == skinNow; const auto c = getLocalBounds().toFloat().getCentre(); const float r = on || over ? 4.6f : 3.8f; const Colour col(skins()[(size_t) skin].accent);
-        g.setGradientFill(ColourGradient(col.brighter(.15f), 0, c.y - r, col.darker(.12f), 0, c.y + r, false)); g.fillEllipse(Rectangle<float>(r * 2, r * 2).withCentre(c));
-        if (on) { g.setColour(ink); g.drawEllipse(Rectangle<float>(13, 13).withCentre(c), 1.2f); }
+        const bool on = skin == skinNow; const auto c = getLocalBounds().toFloat().getCentre(); g.setColour(Colour(dark ? skins()[(size_t) skin].night : skins()[(size_t) skin].day)); const float r = on ? 4.f : over ? 3.8f : 3.2f; g.fillEllipse(Rectangle<float>(r * 2, r * 2).withCentre(c));
+        if (on) g.drawEllipse(Rectangle<float>(12, 12).withCentre(c), 1.2f);
     }
 };
+struct LightSwitch : Button { // half a disc: click for light or dark
+    LightSwitch() : Button("") {}
+    void paintButton(Graphics& g, bool over, bool) override { const auto r = Rectangle<float>(10, 10).withCentre(getLocalBounds().toFloat().getCentre()); g.setColour(over ? white : grey); g.drawEllipse(r, 1.3f); Path p; p.addPieSegment(r, 0, MathConstants<float>::pi, 0); g.fillPath(p); }
+};
 struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
+    SharedResourcePointer<Faces> faces; // keeps the typeface loaded
     String tip; float tipLife = 0; juce::Point<int> tipAt;
     // ---- soft, see-through lines from each source to everything it moves ----
     struct Wire { std::vector<juce::Point<float>> pts; int src = 0, id = 0, to = 0; }; // id: the route, or ROUTES + n for an LFO's own Target
     std::vector<Wire> wires; std::vector<std::pair<int, Component*>> targets; int64 wireKey = 0; float focus = 0; int focusSrc = 0, focusTo = -1, dragSrc = 0;
-    static Colour wireColour(int r) { return lfoOf(r) >= 0 ? wireRed : r <= 8 ? Colour(0xff3d4a60) : r == 9 || r >= 13 ? wireDeep : Colour(0xff6b7280); }
+    static Colour wireColour(int r) { return lfoOf(r) >= 0 ? wireRed : r <= 8 ? ink : r == 9 || r >= 13 ? wireDeep : grey; }
     juce::Rectangle<float> anchor(int r) const {
         if (const int l = lfoOf(r); l >= 0) return lfoTab[l].getBounds().toFloat(); if (r <= 8) return handle[r - 1].getBounds().toFloat();
         if (r == 9 || r >= 13) return (page == 0 ? envTab[r == 9 ? 1 : r - 11] : tab[0]).getBounds().toFloat(); // off the SYNTH page, envelopes start from its tab
@@ -3441,19 +3609,19 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         paintWires(g); paintDrop(g);
         if (tipLife <= 0) return;
         const float a = jmin(1.f, tipLife * 2); const Rectangle<float> r(jlimit(4.f, 826.f, tipAt.x - 65.f), jmax(4.f, tipAt.y - 32.f), 130, 24);
-        g.setColour(tint(0xffffffff).withAlpha(a)); g.fillRoundedRectangle(r, 6); g.setColour(cyan.withAlpha(a * .8f)); g.drawRoundedRectangle(r, 6, 1);
-        g.setColour(white.withAlpha(a)); g.setFont(13.f); g.drawText(tip, r, Justification::centred);
+        g.setColour(field.withAlpha(a)); g.fillRoundedRectangle(r, 5); g.setColour(pale.withAlpha(a)); g.drawRoundedRectangle(r, 5, 1);
+        g.setColour(white.withAlpha(a)); g.setFont(face(13.f)); g.drawText(tip, r, Justification::centred);
     }
     TooltipWindow tooltips { this, 650 }; Manual manual; float tabW = 44;
     static Rectangle<int> tabRect(int t) { if (FXONLY) return t == 1 ? Rectangle<int>(366, 13, 30, 26) : t == 4 ? Rectangle<int>(397, 13, 50, 26) : Rectangle<int>(448, 13, 40, 26); const int w[6] = { 44, 26, 32, 42, 48, 38 }; int x = 302; for (int i = 0; i < t; ++i) x += w[i] + 1; return { x, 13, w[t], 26 }; }
     Shade shade; Chain chainBar; Matrix matrix; String groupOf[NUM]; float shadeLevel = 0, fade = 1, tabX = 302, level = 0; std::vector<float> cardGlow;
     struct Panel { String title; Rectangle<int> area; int first, count, page; int extra = -1, extra2 = -1; std::vector<int> list {}; };
-    Crimson& proc; Flat look; std::vector<Panel> panels; int page = 0, shown[3] { -1, -1, -1 }; Component* comps[NUM] {}; Array<Component*> onPage[6]; TextButton loadSmp; std::vector<std::function<void()>> refreshers;
+    Crimson& proc; Flat look; std::vector<Panel> panels; int page = 0, shown[3] { -1, -1, -1 }; Component* comps[NUM] {}; Slider* dial[NUM] {}; Label* tagOf[NUM] {}; Array<Component*> onPage[6]; TextButton loadSmp; std::vector<std::function<void()>> refreshers;
     OwnedArray<Slider> knobs; OwnedArray<ComboBox> boxes; OwnedArray<Label> labels;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa;
     OwnedArray<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
-    TextButton tab[6], load[3], fTab[3], draw[3], savePreset, openPreset, initButton; Swatch swatch[4]; DragHandle handle[9], lfoTab[LFOS]; int lfoSel[3] {}; Array<Component*> lfoComps[LFOS]; CurveEditor curve; Browser browser; PresetBrowser presets; TextButton prevPreset, nextPreset; WaveEditor wtEdit; FilterEditor filtEdit; SpectralEditor specEdit; MakerEditor maker; TextButton makeBtn[3], makeTop; TextButton drawFilt, resetFilt;
-    std::unique_ptr<FileChooser> chooser; MidiKeyboardComponent kb;
+    TextButton tab[6], load[3], fTab[3], draw[3], savePreset, openPreset, initButton; Swatch swatch[4]; LightSwitch lights; DragHandle handle[9], lfoTab[LFOS]; int lfoSel[3] {}; Array<Component*> lfoComps[LFOS]; CurveEditor curve; Browser browser; PresetBrowser presets; TextButton prevPreset, nextPreset; WaveEditor wtEdit; FilterEditor filtEdit; SpectralEditor specEdit; MakerEditor maker; TextButton makeBtn[3], makeTop; TextButton drawFilt, resetFilt;
+    std::unique_ptr<FileChooser> chooser; Keys kb;
 
     Editor(Crimson& c) : chainBar(c), matrix(c), proc(c), curve(c), browser(c), presets(c), wtEdit(c), filtEdit(c), specEdit(c), maker(c), kb(c.keys, MidiKeyboardComponent::horizontalKeyboard) {
         setLookAndFeel(&look);
@@ -3486,9 +3654,9 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
             if (pn.extra2 >= 0) ids.push_back(pn.extra2);
             for (int o = 0; o < 4; ++o) {
                 const auto semi = std::find(ids.begin(), ids.end(), oscBase(o) + 4);
-                if (semi != ids.end()) ids.insert(semi + 1, FINE + o);
+                if (semi != ids.end()) { const auto at = ids.insert(semi + 1, FINE + o); ids.insert(at + 1, PHS + o); }
             }
-            if (group.startsWith("Lfo")) group = pn.title; int lfoCard = -1; for (int l = 0; l < LFOS; ++l) if (pn.first == lfoP(l)) lfoCard = l;
+            if (group.startsWith("Lfo")) group = pn.title; int lfoCard = -1; for (int l = 0; l < LFOS; ++l) if (pn.first == lfoP(l)) lfoCard = l; if (lfoCard >= 0 && ! FXONLY) { ids.push_back(KTR + lfoCard); ids.push_back(KTN + lfoCard); }
             for (int i : ids) groupOf[i] = group;
             for (int i : ids) { if (defs()[(size_t) i].choices.isEmpty()) ++nk; else if (i < TYPE || i >= SPM + 3) ++nb; }
             int b = 0, k = 0; const auto a = pn.area;
@@ -3511,16 +3679,17 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
                     const int cols = pn.page < 0 ? 2 : nb, w = (a.getWidth() - 16) / cols;
                     comps[i] = box;
                     if (i >= SPM && i < SPM + 3) box->setBounds(a.getX() + 10 + w, a.getY() + 28, w - 4, 22);
-                    else if (i >= TYPE && i < TYPE + 3) box->setBounds(a.getX() + 122, a.getY() + 4, 94, 21);
+                    else if (i >= TYPE && i < TYPE + 3) box->setBounds(a.getX() + 122, a.getY() + 6, 94, 19);
                     else box->setBounds(a.getX() + 10 + (b % cols) * w, a.getY() + 28 + (b / cols) * 26, w - 4, 22);
-                    if (FXONLY && lfoCard >= 0) { if (Shared::usable(i)) box->setBounds(a.getX() + 10, a.getY() + (i == lfoP(lfoCard) ? 28 : 54), a.getWidth() - 20, 22); else box->setBounds(0, 0, 0, 0); }
+                    if (lfoCard >= 0) { if (! Shared::usable(i)) box->setBounds(0, 0, 0, 0); else { const int row = i == lfoP(lfoCard) ? 0 : i == lfoP(lfoCard) + 1 ? 1 : i == syncP(lfoCard) ? (FXONLY ? 1 : 2) : 3; if (FXONLY) box->setBounds(a.getX() + 10 + row * 146, a.getY() + 30, 142, 21); else box->setBounds(a.getX() + 200, a.getY() + 30 + row * 23, 98, 21); } }
+                    if (false && FXONLY && lfoCard >= 0) { if (Shared::usable(i)) box->setBounds(a.getX() + 10, a.getY() + (i == lfoP(lfoCard) ? 28 : 54), a.getWidth() - 20, 22); else box->setBounds(0, 0, 0, 0); }
                     if (i < TYPE || i >= SPM + 3) ++b;
                 } else {
                     auto* s = new Mod<Slider>(); knobs.add(s); s->index = i; s->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
                     s->setTextBoxStyle(Slider::TextBoxBelow, false, 64, 15); add(s, pn.page);
                     sa.add(new AudioProcessorValueTreeState::SliderAttachment(c.state, d.id, *s));
-                    auto* lab = new Label({}, d.name); labels.add(lab); lab->setJustificationType(Justification::centred);
-                    lab->setFont(a.getWidth() == 180 ? 11.f : 12.f); lab->setMinimumHorizontalScale(.65f); if (a.getWidth() == 180) lab->setBorderSize({}); add(lab, pn.page);
+                    auto* lab = new Label({}, d.name); labels.add(lab); dial[i] = s; tagOf[i] = lab; lab->setJustificationType(Justification::centred);
+                    lab->setFont(face(11)); lab->setMinimumHorizontalScale(.8f); lab->setBorderSize({}); if (a.getWidth() == 180) lab->setBorderSize({}); add(lab, pn.page);
                     const int env = pn.first == ENV ? 0 : pn.first == ENV + 4 ? 1 : pn.first == E3 ? 2 : pn.first == E3 + 4 ? 3 : -1;
                     if (lfoCard >= 0) { lfoComps[lfoCard].add(s); lfoComps[lfoCard].add(lab); }
                     if (env >= 0) { envComps[env].add(s); envComps[env].add(lab); }
@@ -3544,10 +3713,10 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
                     refresh(); refreshers.push_back(refresh);
                     s->menu = [this, s, refresh, i] { routeMenu(*s, refresh, i); };
                     s->drop = [this, refresh, i](int l) { connect(i, l); refresh(); };
-                    const int w = (a.getWidth() - 8) / nk, x = a.getX() + 4 + k++ * w;
+                    const int pad = a.getWidth() == 180 || a.getWidth() < 260 ? 4 : 6, w = (a.getWidth() - pad * 2) / nk, x = a.getX() + pad + k++ * w;
                     const bool big = pn.page >= 2;
-                    const int y = big ? a.getCentreY() - (a.getHeight() < 300 ? 50 : 70) : pn.first == SUB ? a.getCentreY() - 40 : a.getBottom() - 78;
-                    lab->setBounds(x, y, w, 14); s->setBounds(x, y + 14, w, big ? 124 : 60);
+                    const int tall = big ? jmin(96, w + 20) : 60, y = pn.first == AMODE || pn.first == GLIDE ? a.getBottom() - 134 : pn.first == OD ? 228 : big ? a.getY() + 70 + (a.getHeight() - 70 - tall - 14) / 2 : pn.first == SUB ? a.getCentreY() - 40 : a.getBottom() - 78;
+                    lab->setBounds(w < 46 && a.getWidth() > 200 ? x - 5 : x, y, w < 46 && a.getWidth() > 200 ? w + 10 : w, 14); s->setBounds(x, y + 14, w, tall); if (lfoCard >= 0) { lab->setBounds(0, 0, 0, 0); s->setBounds(0, 0, 0, 0); }
                     if (pn.title.isEmpty()) {
                         lab->setVisible(false); s->setTextBoxStyle(Slider::NoTextBox, false, 0, 0);
                         s->setPopupDisplayEnabled(true, true, this); s->setBounds(i == SAMT ? 700 : FXONLY && i == WET ? 498 : i == GAIN ? 658 : 140 + (i - MACRO) * 41, 2, 38, 34);
@@ -3569,20 +3738,21 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
             };
         }
         for (int i = 0; i < LFOS; ++i) { // each card holds two LFOs: click a tab to see one, or drag it straight onto a control
-            lfoTab[i].lfo = lfoSource(i); lfoTab[i].setButtonText("LFO " + String(i + 1)); add(&lfoTab[i], -1); lfoTab[i].setBounds(22 + i / 2 * 314 + i % 2 * 66, 518, 62, 19);
+            lfoTab[i].lfo = lfoSource(i); lfoTab[i].setButtonText("LFO " + String(i + 1)); lfoTab[i].getProperties().set(tabId, 1); add(&lfoTab[i], -1); lfoTab[i].setBounds(22 + i / 2 * 314 + i % 2 * 66, 518, 62, 19);
             lfoTab[i].onClick = [this, i] { lfoSel[i / 2] = i % 2; showLfos(); }; lfoTab[i].setTooltip("Click to see this LFO, or drag it onto any control to move it");
         }
         for (int i = 0; i < 3; ++i) {
             const int x = 12 + i * 314;
-            handle[i].setButtonText("DRAG"); add(&handle[i], -1); handle[i].setBounds(x + 172, 518, 62, 19);
+            handle[i].setButtonText("Drag"); add(&handle[i], -1); handle[i].setBounds(x + 172, 518, 62, 19);
             draw[i].setButtonText("Draw"); add(&draw[i], -1); draw[i].setBounds(x + 240, 518, 58, 19);
             draw[i].onClick = [this, i] { const int l = i * 2 + lfoSel[i]; setP(lfoP(l), 5); curve.open(l); };
         }
         for (int i = 4; i < 9; ++i) {
-            handle[i].lfo = i + 1; handle[i].setButtonText(i < 8 ? "M" + String(i - 3) : String("DRAG")); add(&handle[i], i < 8 ? -1 : 0);
-            if (i < 8) handle[i].setBounds(142 + (i - 4) * 41, 36, 34, 13); else if (FXONLY) { removeChildComponent(&handle[8]); onPage[0].removeFirstMatchingValue(&handle[8]); add(&handle[8], -1); handle[8].setButtonText("LEVEL"); handle[8].setBounds(308, 36, 48, 13); } else handle[i].setBounds(878, 309, 60, 19);
+            handle[i].lfo = i + 1; handle[i].setButtonText(i < 8 ? "M" + String(i - 3) : String("Drag")); add(&handle[i], i < 8 ? -1 : 0);
+            if (i < 8) handle[i].setBounds(142 + (i - 4) * 41, 36, 34, 13); else if (FXONLY) { removeChildComponent(&handle[8]); onPage[0].removeFirstMatchingValue(&handle[8]); add(&handle[8], -1); handle[8].setButtonText("Level"); handle[8].setBounds(308, 36, 48, 13); } else handle[i].setBounds(878, 309, 60, 19);
         }
-        for (int i = 0; i < (int) skins().size(); ++i) { swatch[i].skin = i; swatch[i].setTooltip(String(skins()[(size_t) i].name) + " skin"); add(&swatch[i], -1); swatch[i].setBounds(13 + i * 18, 34, 16, 15); swatch[i].onClick = [i] { if (i != skinNow) setSkin(i); }; }
+        for (int i = 0; i < (int) skins().size(); ++i) { swatch[i].skin = i; swatch[i].setTooltip(String(skins()[(size_t) i].name) + " skin"); add(&swatch[i], -1); swatch[i].setBounds(13 + i * 16, 33, 16, 15); swatch[i].onClick = [i] { if (i != skinNow) setSkin(i); }; }
+        add(&lights, -1); lights.setBounds(82, 33, 18, 15); lights.setTooltip("Light or dark"); lights.onClick = [] { setSkin(skinNow, ! dark); };
         savePreset.setButtonText("Save"); prevPreset.setButtonText("<"); nextPreset.setButtonText(">"); initButton.setButtonText("Init");
         for (auto* b : { &openPreset, &savePreset, &prevPreset, &nextPreset, &initButton }) add(b, -1);
         prevPreset.setBounds(542, 5, 17, 23); openPreset.setBounds(560, 5, 79, 23); nextPreset.setBounds(640, 5, 17, 23); savePreset.setBounds(542, 31, 56, 16); initButton.setBounds(601, 31, 56, 16);
@@ -3606,18 +3776,15 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
                 [this](const FileChooser& fc) { proc.loadSample(fc.getResult()); });
         };
         for (int t = 0; t < 6; ++t) {
-            tab[t].setButtonText(t == 5 ? "HELP" : t == 4 ? "MATRIX" : t == 3 ? "EXTRA" : t == 2 ? "ARP" : t ? "FX" : "SYNTH"); tab[t].setClickingTogglesState(true); tab[t].setRadioGroupId(1);
+            tab[t].setButtonText(t == 5 ? "Help" : t == 4 ? "Matrix" : t == 3 ? "Extra" : t == 2 ? "Arp" : t ? "FX" : "Synth"); tab[t].setClickingTogglesState(true); tab[t].setRadioGroupId(1);
             tab[t].setColour(TextButton::buttonColourId, Colours::transparentBlack); tab[t].setColour(TextButton::buttonOnColourId, Colours::transparentBlack);
-            tab[t].setColour(TextButton::textColourOffId, grey); tab[t].setColour(TextButton::textColourOnId, onRed);
+            tab[t].setColour(TextButton::textColourOffId, grey); tab[t].setColour(TextButton::textColourOnId, white);
             add(&tab[t], -1); tab[t].setBounds(tabRect(t));
             tab[t].onClick = [this, t] { showPage(t); };
         }
         if (FXONLY) for (int t : { 0, 2, 3 }) { removeChildComponent(&tab[t]); } tab[FXONLY ? 1 : 0].setToggleState(true, dontSendNotification);
-        kb.setColour(MidiKeyboardComponent::keyDownOverlayColourId, red);
-        kb.setColour(MidiKeyboardComponent::whiteNoteColourId, tint(0xfff4f5f7));
-        kb.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, red.withAlpha(.35f)); kb.setColour(MidiKeyboardComponent::keySeparatorLineColourId, tint(0xffa4a8b0));
-        kb.setColour(MidiKeyboardComponent::shadowColourId, Colours::transparentBlack);
-        kb.setColour(MidiKeyboardComponent::blackNoteColourId, tint(0xff2c2e34));
+        kb.setColour(MidiKeyboardComponent::shadowColourId, Colours::transparentBlack); kb.setColour(MidiKeyboardComponent::keySeparatorLineColourId, Colours::transparentBlack); kb.setColour(MidiKeyboardComponent::whiteNoteColourId, back); kb.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, red);
+        kb.setAvailableRange(21, 108); kb.setScrollButtonsVisible(false); kb.setKeyWidth(936 / 52.f);
         if (! FXONLY) { add(&kb, -1); kb.setBounds(12, 718, 936, 48); }
         addChildComponent(presets); presets.setBounds(60, 66, 840, 600); addChildComponent(browser); browser.setBounds(60, 66, 840, 600); addChildComponent(wtEdit); wtEdit.setBounds(60, 66, 840, 600);
         browser.onEdit = [this](int o) { wtEdit.open(o); };
@@ -3662,12 +3829,12 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         };
         addChildComponent(curve); curve.setBounds(80, 70, 800, 500);
         for (int i = 0; i < 4; ++i) {
-            envTab[i].setButtonText(i == 0 ? "1 Amp" : i == 1 ? "2 Filter" : "Env " + String(i + 1));
+            envTab[i].setButtonText(i == 0 ? "Amp" : i == 1 ? "Filter" : "Env " + String(i + 1)); envTab[i].getProperties().set(tabId, 1);
             add(&envTab[i], 0); envTab[i].setBounds(504 + i * 88, 309, 82, 19);
             envTab[i].onClick = [this, i] { envSel = i; showPage(0); };
         }
         for (int i = 0; i < 3; ++i) {
-            fTab[i].setButtonText("F" + String(i + 1)); add(&fTab[i], 0); fTab[i].setBounds(250 + i * 44, 309, 40, 19);
+            fTab[i].setButtonText("F" + String(i + 1)); fTab[i].getProperties().set(tabId, 1); add(&fTab[i], 0); fTab[i].setBounds(250 + i * 44, 309, 40, 19);
             fTab[i].onClick = [this, i] { filtSel = i; showPage(0); };
         }
         add(&chainBar, 1); chainBar.setBounds(12, 62, 936, 30); add(&manual, 5); manual.setBounds(12, 64, 936, 440); add(&matrix, 4); matrix.setBounds(12, 64, 936, 440);
@@ -3678,7 +3845,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         for (int i = 0; i < 3; ++i) { handle[i].setTooltip("Drag onto any control to move it with this LFO"); draw[i].setTooltip("Draw your own LFO shape"); } for (int i = 0; i < 4; ++i) { handle[4 + i].setTooltip("Drag onto any control to link it to this macro"); }
         if (FXONLY) groupOf[WET] = groupOf[GAIN] = "Output"; groupOf[SAMT] = "Stereo";
         for (auto* k : knobs) if (static_cast<Mod<Slider>*>(k)->index == SAMT) k->setTooltip("How wide the stereo button makes the sound");
-        add(&stereo, -1); stereo.setButtonText("STEREO"); stereo.setBounds(698, 36, 42, 13); stereo.setTooltip("Spreads a mono sound across left and right. Bass stays in the middle, and it still sounds right on a mono speaker"); stereo.onClick = [this] { setP(SON, proc.s.v(SON) > .5f ? 0.f : 1.f); };
+        add(&stereo, -1); stereo.setButtonText("Stereo"); stereo.setBounds(698, 36, 42, 13); stereo.setTooltip("Spreads a mono sound across left and right. Bass stays in the middle, and it still sounds right on a mono speaker"); stereo.onClick = [this] { setP(SON, proc.s.v(SON) > .5f ? 0.f : 1.f); };
         handle[8].setTooltip(FXONLY ? "Follows how loud the incoming sound is. Drag onto any control to move it" : "Drag onto any control to move it with this envelope"); drawFilt.setTooltip("Draw your own filter shape");
         for (int o = 0; o < 3; ++o) { comps[TYPE + o]->setName("type"); static_cast<ComboBox*>(comps[TYPE + o])->setTooltip("Oscillator type"); static_cast<ComboBox*>(comps[RA + o])->setTooltip("Which filter this oscillator goes through"); static_cast<ComboBox*>(comps[oscBase(o)])->setTooltip("Click to browse wavetables"); }
         openPreset.setTooltip("Browse your presets"); savePreset.setTooltip("Save this sound as a preset"); prevPreset.setTooltip("Previous preset in this bank"); nextPreset.setTooltip("Next preset in this bank"); initButton.setTooltip("Start again from a plain sound"); groupOf[GAIN] = "Main";
@@ -3743,15 +3910,18 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         proc.loadClip(o, file); if (o == 3 || proc.s.kind(o) < 2) useSample(o); else repaint();
     }
     void paintDrop(Graphics& g) {
-        if (! dropping) return; const auto zone = [&](Rectangle<float> r, const String& a, const String& b, bool on) { g.setColour(on ? red.withAlpha(.92f) : tint(0xfff1f2f4).withAlpha(.94f)); g.fillRoundedRectangle(r, 9); g.setColour(red); g.drawRoundedRectangle(r.reduced(1), 9, 1.5f); g.setColour(on ? onRed : white); g.setFont(Font(FontOptions(16.f, Font::bold))); g.drawFittedText(a, r.withTrimmedBottom(r.getHeight() * .5f).reduced(8, 4).toNearestInt(), Justification::centredBottom, 2); g.setFont(12.5f); g.setColour(on ? onRed.withAlpha(.85f) : grey); g.drawFittedText(b, r.withTrimmedTop(r.getHeight() * .5f).reduced(10, 6).toNearestInt(), Justification::centredTop, 3); };
+        if (! dropping) return; const auto zone = [&](Rectangle<float> r, const String& a, const String& b, bool on) { g.setColour(on ? red.withAlpha(.92f) : paper.withAlpha(.94f)); g.fillRoundedRectangle(r, 9); g.setColour(red); g.drawRoundedRectangle(r.reduced(1), 9, 1.5f); g.setColour(on ? onRed : white); g.setFont(face(16.f, true)); g.drawFittedText(a, r.withTrimmedBottom(r.getHeight() * .5f).reduced(8, 4).toNearestInt(), Justification::centredBottom, 2); g.setFont(face(12.5f)); g.setColour(on ? onRed.withAlpha(.85f) : grey); g.drawFittedText(b, r.withTrimmedTop(r.getHeight() * .5f).reduced(10, 6).toNearestInt(), Justification::centredTop, 3); };
         if (FXONLY) { zone({ 230, 230, 500, 200 }, "Make a wavetable", "Drop the sound here", true); return; } if (page == 3) { zone({ 16, 68, 456, 432 }, "Play as a sample", "On the spectral oscillator", dropOsc == 3); return; } if (page != 0) return;
         for (int o = 0; o < 3; ++o) { const Rectangle<float> r(16.f + o * 314, 68, 300, 224); g.setColour(card); g.fillRoundedRectangle(r, 9); const bool here = dropOsc == o; if (proc.s.kind(o) > 1) zone(r, "Play as a sample", "", here); else if (dropReady) zone(r, "Load wavetable", "", here); else { zone(r.withWidth(147), "Make a wavetable", "Captures its tone", here && dropSide == 0); zone(r.withTrimmedLeft(153), "Play as a sample", "Keeps it as it is", here && dropSide == 1); } }
     }
     TextButton stereo; int stereoWas = -1; bool scrubSound = false; float shownLevel = 0;
-    bool lfoShown(int i) const { return lfoSel[i / 2] == i % 2; }
+    bool followed[LFOS] {}; int voicesOn = 0; int64 arpKey = 0; bool lfoShown(int i) const { return lfoSel[i / 2] == i % 2; }
     void showLfos() {
         for (int i = 0; i < LFOS; ++i) {
-            const bool on = lfoShown(i); for (auto* comp : lfoComps[i]) comp->setVisible(on); if (on) handle[i / 2].lfo = lfoSource(i);
+            const bool on = lfoShown(i), follows = proc.s.tracks(i); followed[i] = follows; for (auto* comp : lfoComps[i]) comp->setVisible(on);
+            { const int b = lfoP(i), x0 = 12 + i / 2 * 314; const std::vector<int> row = follows ? std::vector<int> { KTR + i, KTN + i, b + 3 } : std::vector<int> { b + 2, b + 3 }; const int w = 308 / (int) row.size(); // an LFO that follows the note is tuned like an oscillator, so its Rate gives way
+              for (int k : { b + 2, KTR + i, KTN + i }) if (dial[k] != nullptr && std::find(row.begin(), row.end(), k) == row.end()) { dial[k]->setVisible(false); tagOf[k]->setVisible(false); }
+              for (size_t k = 0; k < row.size(); ++k) { tagOf[row[k]]->setBounds(x0 + (int) k * w, 634, w, 14); dial[row[k]]->setBounds(x0 + (int) k * w, 648, w, 60); } } if (on) handle[i / 2].lfo = lfoSource(i);
             lfoTab[i].setColour(TextButton::buttonColourId, on ? red : paper); lfoTab[i].setColour(TextButton::textColourOffId, on ? onRed : grey);
         }
         hoverLfo = hoverSeg = -1; repaint(0, 508, 960, 210);
@@ -3781,7 +3951,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         if (i == OSC + 1 || i == 8 + 1 || i == OC + 1) return { { "", { 0 } }, { "Shape", { 1, 9, 10, 3, 12 } }, { "Sync", { 2, 11, 8, 4 } }, { "FM", { 6, 16, 13, 14, 15 } }, { "Ring and AM", { 7, 19, 18 } }, { "Dirt", { 20, 21, 22, 23, 5, 17 } }, { "Harmonics", { 24, 25 } } };
         if ((i >= SPM && i < SPM + 3) || (i >= SM2 && i < SM2 + 4) || i == OD + 1) return { { "Move", { 0, 1, 13, 14, 15, 16, 17, 30, 11 } }, { "Tune and add", { 18, 19, 20, 21 } }, { "|Tone", { 3, 4, 26, 25, 9, 6, 22, 23, 24, 5, 31 } }, { "|Texture", { 2, 7, 8, 10, 27, 28, 29 } }, { "Listen to another oscillator", { 12, 32 } } };
         if (i == HSCALE) return { { "Follow you", { 0 } }, { "Chords", { 1, 2, 3, 4, 5, 6, 7, 8 } }, { "Scales", { 9, 10, 11, 12, 13, 14, 15 } } };
-        if ((i >= SYNC && i < SYNC + 4) || i == SYNC5 || i == SYNC5 + 1) return { { "", { 0 } }, { "Tempo", { 9, 8, 1, 2, 3, 4, 7, 5, 6 } } };
+        if ((i >= SYNC && i < SYNC + 4) || i == SYNC5 || i == SYNC5 + 1) return { { "", { 0 } }, { "Tempo", { 9, 8, 1, 2, 3, 4, 7, 5, 6 } }, { FXONLY ? "" : "Note", FXONLY ? std::vector<int> {} : std::vector<int> { KEYED } } };
         return {};
     }
     PopupMenu groupedMenu(int i) const {
@@ -3803,6 +3973,8 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         return defs()[(size_t) i].name;
     }
     void updateTypes(bool force) {
+        for (int i = 0; i < LFOS; ++i) if (followed[i] != proc.s.tracks(i)) { showLfos(); break; }
+        for (int o = 0; o < 4; ++o) { const bool can = proc.s.kind(o) < 2 && ! proc.s.sampled(o); if (dial[PHS + o] != nullptr && dial[PHS + o]->isEnabled() != can) { dial[PHS + o]->setEnabled(can); dial[PHS + o]->setAlpha(can ? 1.f : .3f); tagOf[PHS + o]->setAlpha(can ? 1.f : .3f); } } // samples have no cycle to move through
         for (int f = 0; f < 3; ++f) { const int t = (int) proc.s.v(f == 0 ? FTYPE : f == 1 ? F2TYPE : F3TYPE); if (t != shownFilter[f]) { shownFilter[f] = t; for (auto& r : refreshers) r(); } }
         for (int o = 0; o < 3; ++o) {
             const int k = proc.s.kind(o); if (k == shown[o] && ! force) continue;
@@ -3813,7 +3985,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
         }
     }
     void showRoute(Label& lab, int i) {
-        const String plain = knobName(i); lab.setText(lab.getWidth() > 0 && lab.getWidth() < 48 && plain.length() > 5 ? plain : plain + routeTag(i), dontSendNotification); // narrow labels show it by colour alone
+        const String plain = knobName(i); lab.setText(lab.getWidth() > 0 && lab.getWidth() < 58 ? plain : plain + routeTag(i), dontSendNotification); // narrow labels show it by colour alone
         lab.setColour(Label::textColourId, routeCount(i) > 0 ? cyan : grey);
         StringArray from; for (int r = i; r < ROUTES; r += NUM) if (const int k = proc.s.src[r].load()) from.add(source(k, true)); lab.setTooltip(from.isEmpty() ? String() : "Moved by " + from.joinIntoString(", "));
     }
@@ -3883,7 +4055,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
     static int lfoLayer(int i) { return i < 4 ? i + 1 : i + 22; } static int layerLfo(int id) { return id < 5 ? id - 1 : id == 26 || id == 27 ? id - 22 : -1; }
     // displays: 1-4, 26 and 27 LFOs, 5 filters, 6 envelopes, 7-9 oscillators, 10-18 effects, 19 spectral page
     juce::Rectangle<int> areaOf(int id) const {
-        if (const int l = layerLfo(id); l >= 0) return { 20 + l / 2 * 314, 592, 292, 42 };
+        if (const int l = layerLfo(id); l >= 0) return lfoRect(l).expanded(6).getSmallestIntegerContainer();
         if (id == 5) return { 14, 355, 372, 71 }; if (id == 6) return { 392, 330, 560, 96 }; if (id < 10) return { 20 + (id - 7) * 314, 116, 292, 92 };
         if (id < 19) return fxRect(id - 10).expanded(6).getSmallestIntegerContainer(); return { 20, 118, 450, 376 };
     }
@@ -3893,7 +4065,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
     }
     int64 keyOf(int id) const {
         const auto& s = proc.s; int64 h = 77 + id;
-        if (const int i = layerLfo(id); i >= 0) { const int type = (int) s.v(lfoP(i)); h = blend(h, (float) type); if (type == 5) for (auto& x : s.curve[i]) h = blend(h, x.load(std::memory_order_relaxed)); if (type > 5) h = blend(blend(h, trail[i][100]), trail[i][60]); if (hoverLfo == i) h = blend(h, 9.f + hoverSeg); return h; }
+        if (const int i = layerLfo(id); i >= 0) { const int type = (int) s.v(lfoP(i)); h = blend(h, (float) type); if (type == 5) for (auto& x : s.curve[i]) h = blend(h, x.load(std::memory_order_relaxed)); if (type > 5) h = blend(blend(h, trail[i][100]), trail[i][60]); if (hoverLfo == i) h = blend(h, 9.f + hoverSeg); if (s.tracks(i)) h = blend(blend(blend(h, s.v(KTR + i)), s.v(KTN + i)), s.lastNote); return h; }
         if (id == 5) { h = blendAll(h, { FTYPE, F2TYPE, F3TYPE, CUT, F2CUT, F3CUT, RES, F2RES, F3RES }); h = blend(h, (float) filtSel); for (int k = 0; k < 3; ++k) { h = blend(blend(h, s.visCut[k]), s.visRes[k]); if ((int) s.v(k == 0 ? FTYPE : k == 1 ? F2TYPE : F3TYPE) == 13) for (auto& side : s.solved[k]) for (auto& x : side) h = blend(h, x); } return h; }
         if (id == 6) { const int b = envBase(), c = CRV + envSel * 3; h = blendAll(h, { b, b + 1, b + 2, b + 3, c, c + 1, c + 2 }); return blend(h, (float) (drag >= 10 && drag < 13 ? drag : hoverStage) + 20 * envSel); }
         if (id < 10) {
@@ -3920,7 +4092,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
     }
     juce::Point<float> stageStart(int k) const { return k == 0 ? eRect.getBottomLeft() : envPoints()[k == 1 ? 0 : 2]; }
     juce::Point<float> stagePoint(int k, float t) const { const auto a = stageStart(k), b = envPoints()[k == 2 ? 3 : (size_t) k]; return { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * Env::bend(t, proc.s.v(CRV + envSel * 3 + k)) }; }
-    static Rectangle<float> lfoRect(int i) { return { 26.f + i / 2 * 314, 598, 280, 32 }; }
+    static Rectangle<float> lfoRect(int i) { return FXONLY ? Rectangle<float>(26.f + i / 2 * 314, 572, 280, 54) : Rectangle<float>(26.f + i / 2 * 314, 546, 176, 82); }
     std::vector<Node> lfoNodes(int i) const { // the shape on show, as points that can be bent
         switch ((int) proc.s.v(lfoP(i))) {
             case 0: return { { 0, 0, -.17f }, { .25f, 1, .19f }, { .5f, 0, -.17f }, { .75f, -1, .19f }, { 1, 0, 0 } };
@@ -3943,7 +4115,7 @@ struct Editor : Component, Timer, DragAndDropContainer, FileDragAndDropTarget {
     }
     void mouseExit(const MouseEvent&) override { hoverStage = hoverLfo = hoverSeg = -1; }
     void mouseUp(const MouseEvent& e) override { if (drag >= 30) { const int o = drag - 30; if (proc.s.scrub[o] >= 0) SpectralEditor::release(proc, o, scrubSound); else specEdit.open(o); } drag = 0; mouseMove(e); }
-    const Rectangle<float> fRect { 22, 360, 356, 61 }, eRect { 406, 339, 532, 82 };
+    const Rectangle<float> fRect { 26, 363, 348, 58 }, eRect { 410, 339, 524, 82 };
     void timerCallback() override {
         float d[2048] {}; const int at = proc.ringPos;
         static const std::array<float, 1024> hann = [] { std::array<float, 1024> w; for (int i = 0; i < 1024; ++i) w[(size_t) i] = .5f - .5f * std::cos(MathConstants<float>::twoPi * i / 1023.f); return w; }();
@@ -3973,15 +4145,15 @@ updateScope();
         if (tipLife > 0 || tipWas > 0) mark({ jlimit(4, 826, tipAt.x - 65) - 3, jmax(4, tipAt.y - 32) - 3, 137, 31 }); tipWas = tipLife > 0 ? 2 : tipWas - 1; tipLife = jmax(0.f, tipLife - 1.f / 30);
         const float wasX = tabX, wasW = tabW;
         tabX += (tabRect(page).getX() - tabX) * .32f; tabW += (tabRect(page).getWidth() - tabW) * .32f;
-        if (std::abs(wasX - tabX) + std::abs(wasW - tabW) > .02f) mark({ 292, 4, 256, 44 });
+        if (std::abs(wasX - tabX) + std::abs(wasW - tabW) > .02f) mark({ 292, 4, 256, 48 });
         if (fade < 1) { mark({ 0, 53, 960, 458 }); fade = jmin(1.f, fade + .13f); for (auto* comp : onPage[page]) comp->setAlpha(fade); }
         bool open = false; for (auto* o : overlays()) open = open || o->isVisible();
-        shadeLevel += ((open ? .62f : 0.f) - shadeLevel) * .3f;
+        shadeLevel += ((open ? .6f : 0.f) - shadeLevel) * .3f;
         if (open && ! shade.isVisible()) { shade.toFront(false); for (auto* o : overlays()) if (o->isVisible()) o->toFront(false); }
         shade.setBounds(0, 0, 960, specEdit.isVisible() ? 508 : HIGH); shade.setAlpha(shadeLevel); shade.setVisible(open || shadeLevel > .02f); shade.setInterceptsMouseClicks(open, false);
         float peak = 0; for (auto& x : proc.ring) peak = jmax(peak, std::abs(x.load(std::memory_order_relaxed))); level = jmax(peak, level * .9f);
         cardGlow.resize(panels.size(), 0.f); const auto mouse = getMouseXYRelative();
-        for (size_t i = 0; i < panels.size(); ++i) { const float want = ! open && (panels[i].page < 0 || panels[i].page == page) && panels[i].area.contains(mouse) ? 1.f : 0.f; if (cardGlow[i] == want) continue; cardGlow[i] = std::abs(want - cardGlow[i]) < .04f ? want : cardGlow[i] + (want - cardGlow[i]) * .25f; mark(panels[i].area.expanded(1)); }
+        if (false) for (size_t i = 0; i < panels.size(); ++i) { const float want = ! open && (panels[i].page < 0 || panels[i].page == page) && panels[i].area.contains(mouse) ? 1.f : 0.f; if (cardGlow[i] == want) continue; cardGlow[i] = std::abs(want - cardGlow[i]) < .04f ? want : cardGlow[i] + (want - cardGlow[i]) * .25f; mark(panels[i].area.expanded(1)); }
         for (int i = 0; i < LFOS; ++i) { std::copy(trail[i] + 1, trail[i] + 101, trail[i]); trail[i][100] = proc.s.visLfo[i]; }
         updateTypes(false); clock += 1.f / 30;
         for (int o = 0; o < 4; ++o) { // the table's own name in its dropdown
@@ -3993,7 +4165,7 @@ updateScope();
         if (const int on = proc.s.v(SON) > .5f; on != stereoWas) { stereoWas = on; stereo.setColour(TextButton::buttonColourId, on ? red : paper); stereo.setColour(TextButton::textColourOffId, on ? onRed : grey); stereo.repaint(); }
         updateWires(); if (filtEdit.isVisible()) { std::copy(d, d + 513, seenSound); if (quiet < 130 || std::abs(proc.s.visRes[filtEdit.k] - wasMorph) > .003f) { wasMorph = proc.s.visRes[filtEdit.k]; mark(filtEdit.getBounds()); } }
         // the scope and header line rest once it has been silent long enough to scroll clear
-        quiet = peak > 1.0e-4f ? 0 : quiet + 1; if (quiet < 130) { lineAt = clock; lineLevel = level; mark({ 746, 6, 200, 40 }); mark({ 0, 49, 960, 4 }); }
+        quiet = peak > 1.0e-4f ? 0 : quiet + 1; if (quiet < 130) { lineAt = clock; lineLevel = level; mark({ 746, 6, 200, 40 }); }
         const auto check = [this](int id) { const int64 k = keyOf(id); if (k == drawn[id]) return; drawn[id] = k; mark(areaOf(id)); };
         const bool covered = open && ! specEdit.isVisible();
         if (! covered) for (int i = 0; i < LFOS; ++i) { if (! lfoShown(i)) continue; check(lfoLayer(i)); const float ph = proc.s.visPh[i]; if (std::abs(ph - wasPh[i]) > .002f) { wasPh[i] = ph; mark(areaOf(lfoLayer(i))); } }
@@ -4001,6 +4173,7 @@ updateScope();
         if (! open) {
             if (page == 0) { for (int id = 5; id < 10; ++id) check(id); const float e = proc.s.visEnv[envSel]; if (std::abs(e - wasEnv) > .003f) { wasEnv = e; mark(areaOf(6)); } }
             if (page == 1) { for (int id = 10; id < 19; ++id) check(id); if (chainBar.tick()) mark(chainBar.getBounds()); }
+            if (page == 2) { int n = 0; for (int i = 0; i < proc.synth.getNumVoices(); ++i) n += proc.synth.getVoice(i)->isVoiceActive(); voicesOn = jmin(16, n); const int64 k = blendAll(voicesOn, { AMODE, AOCT, AGATE, POLY, VOICES }); if (k != arpKey) { arpKey = k; mark({ 20, 120, 920, 234 }); } }
             if (page == 3) check(19);
             if (page == 4) { const int what = matrix.tick(); if (what == 2) mark(matrix.getBounds()); if (what == 1) mark({ matrix.getX() + 148, matrix.getY() + 70, 154, 362 }); }
         }
@@ -4068,7 +4241,7 @@ updateScope();
             if (drag == 5) setP(b + 3, time(e.position.x - p[2].x));
         }
     }
-    void box(Graphics& g, Rectangle<float> r) { g.setColour(paper); g.fillRoundedRectangle(r.expanded(4), 6); }
+    void box(Graphics& g, Rectangle<float> r) { g.setColour(paper); g.fillRoundedRectangle(r.expanded(4), 5); }
     template <class F> void plot(Graphics& g, Rectangle<float> r, F f, bool main = true) {
         Path p;
         for (int x = 0; x <= 100; ++x) {
@@ -4079,8 +4252,7 @@ updateScope();
         else { g.setColour(cyan.withAlpha(.35f)); g.strokePath(p, PathStrokeType(1.2f)); }
     }
     void bar(Graphics& g, float x, float mid, float up, float down, float w, float alpha) {
-        g.setColour(red.withAlpha(alpha * .25f)); g.fillRoundedRectangle(x - w, mid - up - 2, w * 3, up + down + 4, w);
-        g.setColour(red.interpolatedWith(cyan, alpha).withAlpha(jmax(.15f, alpha))); g.fillRoundedRectangle(x, mid - up, w, up + down, w * .5f);
+        g.setColour(red.withAlpha(jmax(.16f, alpha))); g.fillRoundedRectangle(x, mid - up, w, up + down, w * .5f);
     }
     void fxGraphics(Graphics& g) {
         const float tau = MathConstants<float>::twoPi;
@@ -4088,7 +4260,7 @@ updateScope();
         Rectangle<float> r[9]; for (int i = 0; i < 9; ++i) r[i] = fxRect(i);
         const auto time = [this](int i) { return fxMoving(i) ? clock : 0.f; }; // effects that are off hold still
         const auto card_ = [&](int i, auto draw) { cached(g, 10 + i, keyOf(10 + i), areaOf(10 + i), [&](Graphics& g) {
-            box(g, r[i]); draw(g); if ((proc.bypass.load() >> i) & 1) { const auto a = r[i].expanded(4); g.setColour(card.withAlpha(.72f)); g.fillRoundedRectangle(a, 6); g.setColour(grey); g.setFont(12.f); g.drawText("OFF", a, Justification::centred); }
+            box(g, r[i]); draw(g); if ((proc.bypass.load() >> i) & 1) { const auto a = r[i].expanded(4); g.setColour(card.withAlpha(.72f)); g.fillRoundedRectangle(a, 6); g.setColour(grey); g.setFont(face(12.f)); g.drawText("OFF", a, Justification::centred); }
         }); };
         auto crushed = [&](float in) {
             const float down = v(XDOWN); if (down > 1.02f) { const float steps = jmax(4.f, 100 / down); in = std::round(in * steps) / steps; }
@@ -4152,47 +4324,56 @@ updateScope();
                 if ((m >> (n % 12)) & 1) { g.setColour(white.withAlpha(.07f)); g.fillRect(x, r[8].getY(), 1.f, tall); }
                 const float h = jlimit(0.f, 1.f, (20 * std::log10(proc.colour.shown[n].load() + 1.0e-5f) + 66) / 66) * tall; if (on && h > .5f) bar(g, x - .4f, r[8].getBottom() - h, 0, h, 1.8f, .35f + .65f * h / tall);
             }
-            if (! on) { g.setColour(grey); g.setFont(11.f); g.drawText("Turn up Mix", r[8], Justification::centred); }
+            if (! on) { g.setColour(grey); g.setFont(face(11.f)); g.drawText("Turn up Mix", r[8], Justification::centred); }
         });
     }
     std::array<Component*, 7> overlays() { return { &curve, &presets, &browser, &wtEdit, &filtEdit, &specEdit, &maker }; }
     void extras(Graphics& g) {
         if (g.clipRegionIntersects({ 746, 6, 200, 40 })) {
         if (FXONLY) g.drawImage(spectro, 890, 6, 56, 40, 64, 0, 56, 40); else g.drawImageAt(spectro, 826, 6);
-        g.setColour(paper); g.fillRect(746, 6, 74, 40);
+        g.setColour(paper); g.fillRoundedRectangle(746, 6, 74, 40, 4);
         Path sc; for (int x = 0; x < 120; ++x) { const float y = 26 - jlimit(-1.f, 1.f, scope[x]) * 18; if (x == 0) sc.startNewSubPath(747, y); else sc.lineTo(747.f + x * .605f, y); }
         Graphics::ScopedSaveState save(g); g.reduceClipRegion(746, 6, 74, 40); glow(g, sc, 1.2f);
         }
         for (int i = 0; i < LFOS; ++i) {
-            const auto r = lfoRect(i); const int W = (int) r.getWidth(); const auto area = areaOf(lfoLayer(i)); if (! lfoShown(i) || ! g.clipRegionIntersects(area)) continue;
+            const auto r = lfoRect(i); const int W = (int) r.getWidth(); const float tall = r.getHeight() * .44f; const auto area = areaOf(lfoLayer(i)); if (! lfoShown(i) || ! g.clipRegionIntersects(area)) continue;
             const int type = (int) proc.s.v(lfoP(i)); Graphics::ScopedSaveState save(g); g.reduceClipRegion(area);
             if (type > 5) {
                 box(g, r);
-                Path p; for (int x = 0; x <= 100; ++x) { const float y = r.getCentreY() - trail[i][x] * 14, px = r.getX() + x * (W - 6) * .01f; if (x == 0) p.startNewSubPath(px, y); else p.lineTo(px, y); }
-                under(g, p, r.getX(), r.getX() + W - 6, r.getY(), r.getBottom()); glow(g, p, 1.5f); dot(g, r.getX() + W - 6, r.getCentreY() - trail[i][100] * 14, 3); continue;
+                Path p; for (int x = 0; x <= 100; ++x) { const float y = r.getCentreY() - trail[i][x] * tall, px = r.getX() + x * (W - 6) * .01f; if (x == 0) p.startNewSubPath(px, y); else p.lineTo(px, y); }
+                under(g, p, r.getX(), r.getX() + W - 6, r.getY(), r.getBottom()); glow(g, p, 1.5f); dot(g, r.getX() + W - 6, r.getCentreY() - trail[i][100] * tall, 3); continue;
             }
             auto val = [&](float ph) { return type == 5 ? proc.s.curve[i][jlimit(0, 255, int(ph * 255))].load()
                 : type == 4 ? std::sin((std::floor(ph * 8) + 1) * 12.9f) : shape(type, ph); };
             cached(g, lfoLayer(i), keyOf(lfoLayer(i)), area, [&](Graphics& g) {
             box(g, r); Path path;
-            for (int x = 0; x <= W; ++x) { const float y = r.getCentreY() - val(x / (W + 1.f)) * 14; if (x == 0) path.startNewSubPath(r.getX(), y); else path.lineTo(r.getX() + x, y); }
+            for (int x = 0; x <= W; ++x) { const float y = r.getCentreY() - val(x / (W + 1.f)) * tall; if (x == 0) path.startNewSubPath(r.getX(), y); else path.lineTo(r.getX() + x, y); }
             under(g, path, r.getX(), r.getRight(), r.getY(), r.getBottom()); glow(g, path, 1.5f); });
-            const float ph = proc.s.visPh[i];
+            const float ph = proc.s.visPh[i]; const bool follows = proc.s.tracks(i);
             if (i == hoverLfo && hoverSeg >= 0) { // the line you can grab
                 const auto n = lfoNodes(i); if (hoverSeg + 1 < (int) n.size()) { Path l; const float x0 = n[(size_t) hoverSeg].x, x1 = n[(size_t) hoverSeg + 1].x;
-                    for (int k = 0; k <= 24; ++k) { const float q = x0 + (x1 - x0) * k / 24.f, y = r.getCentreY() - curveAt(n, jlimit(x0 + .001f, x1 - .0005f, q)) * 14, px = r.getX() + q * W; if (k == 0) l.startNewSubPath(px, y); else l.lineTo(px, y); }
+                    for (int k = 0; k <= 24; ++k) { const float q = x0 + (x1 - x0) * k / 24.f, y = r.getCentreY() - curveAt(n, jlimit(x0 + .001f, x1 - .0005f, q)) * tall, px = r.getX() + q * W; if (k == 0) l.startNewSubPath(px, y); else l.lineTo(px, y); }
                     g.setColour(cyan); g.strokePath(l, PathStrokeType(3.2f, PathStrokeType::curved, PathStrokeType::rounded)); }
             }
-            for (int k = 10; k > 0; --k) {
+            if (follows) { const float hz = 440 * std::exp2((proc.s.lastNote + proc.s.v(KTR + i) + proc.s.v(KTN + i) * .01f - 69) / 12); const String t = (hz < 100 ? String(hz, 1) : String(roundToInt(hz))) + " Hz"; const Rectangle<float> badge(r.getRight() - 50, r.getY(), 52, 14); g.setColour(paper.withAlpha(.85f)); g.fillRoundedRectangle(badge, 3); g.setColour(grey); g.setFont(face(10.5f)); g.drawText(t, badge.reduced(3, 0), Justification::centredRight); }
+            if (! follows && ph >= 0) for (int k = 10; k > 0; --k) {
                 const float back = ph - k * .012f; if (back < 0) continue;
-                g.setColour(cyan.withAlpha(.4f * (1 - k / 11.f))); g.fillEllipse(r.getX() + back * W - 2, r.getCentreY() - val(back) * 14 - 2, 4, 4);
+                g.setColour(cyan.withAlpha(.4f * (1 - k / 11.f))); g.fillEllipse(r.getX() + back * W - 2, r.getCentreY() - val(back) * tall - 2, 4, 4);
             }
-            dot(g, r.getX() + ph * W, r.getCentreY() - val(ph) * 14, 3);
+            if (! follows && ph >= 0) dot(g, r.getX() + ph * W, r.getCentreY() - val(ph) * tall, 3);
         }
         if (page == 1) fxGraphics(g);
+        if (page == 2) {
+            const Rectangle<float> r(26, 126, 592, 222), v(654, 126, 280, 222); const int mode = (int) proc.s.v(AMODE), octaves = roundToInt(proc.s.v(AOCT)), steps = 3 * octaves; box(g, r); box(g, v);
+            std::vector<int> order; for (int i = 0; i < steps; ++i) order.push_back(mode == 2 ? steps - 1 - i : i); if (mode == 3) for (int i = steps - 2; i > 0; --i) order.push_back(i); if (mode == 4) { Random q(4); for (auto& x : order) x = q.nextInt(steps); }
+            const float w = r.getWidth() / 16, h = jmin(26.f, (r.getHeight() - 20) / steps); g.setColour(pale.withAlpha(.5f)); for (int i = 4; i < 16; i += 4) g.fillRect(r.getX() + i * w, r.getY(), 1.f, r.getHeight()); // the order a three-note chord is played in
+            for (int i = 0; i < 16; ++i) { const int at = order[(size_t) i % order.size()]; const float y = r.getCentreY() + h * steps * .5f - (at + 1) * h; g.setColour(mode == 0 ? pale : red.withAlpha(i < (int) order.size() ? 1.f : .4f)); g.fillRoundedRectangle(r.getX() + i * w + 3, y + 2, jmax(4.f, (w - 4) * proc.s.v(AGATE)), h - 4, 3); }
+            if (mode == 0) { const Rectangle<float> tag = Rectangle<float>(250, 26).withCentre(r.getCentre()); g.setColour(paper.withAlpha(.92f)); g.fillRoundedRectangle(tag, 5); g.setColour(grey); g.setFont(face(12.5f)); g.drawText("Pick a pattern to switch the arp on", tag, Justification::centred); }
+            const int most = (int) proc.s.v(POLY) > 0 ? 1 : roundToInt(proc.s.v(VOICES)); for (int i = 0; i < 16; ++i) { const Rectangle<float> cell(v.getX() + 8 + (i % 4) * 67, v.getY() + 8 + (i / 4) * 52, 61, 46); g.setColour(i < voicesOn ? red : i < most ? field : card); g.fillRoundedRectangle(cell, 4); } // one block for each note that can sound, lit while it does
+        }
         if (page == 3) cached(g, 19, keyOf(19), areaOf(19), [&](Graphics& g) {
-            const Rectangle<float> top(28, 124, 432, 78), low(28, 378, 432, 110); box(g, top); box(g, low);
-            if (proc.s.sampled(3)) { miniature(g, 3, top); for (int i = 0; i < 128; ++i) { const float m = jlimit(.01f, 1.f, (20 * std::log10(proc.s.bars[3][i].load() / 500 + 1.0e-5f) + 70) / 70) * 104; bar(g, low.getX() + 4 + i * 3.3f, low.getBottom() - m, 0, m, 2, i / 128.f); } return; }
+            const Rectangle<float> top(28, 124, 432, 78), low(28, 340, 432, 150); box(g, top); box(g, low);
+            if (proc.s.sampled(3)) { miniature(g, 3, top); for (int i = 0; i < 128; ++i) { const float m = jlimit(.01f, 1.f, (20 * std::log10(proc.s.bars[3][i].load() / 500 + 1.0e-5f) + 70) / 70) * 144; bar(g, low.getX() + 4 + i * 3.3f, low.getBottom() - m, 0, m, 2, i / 128.f); } return; }
             float f[2048] {}; for (int i = 0; i < 1024; ++i) f[i] = proc.s.spec[3].at(1, 0)[i * 2];
             plot(g, low, [&](float x) { return f[jmin(1023, int(x * 1023))] * .9f; });
             fft.performFrequencyOnlyForwardTransform(f);
@@ -4200,7 +4381,7 @@ updateScope();
         });
         if (page != 0) return;
         cached(g, 5, keyOf(5), areaOf(5), [&](Graphics& g) {
-        box(g, fRect); g.setFont(9.f);
+        box(g, fRect); g.setFont(face(9.f));
         for (float hz : { 100.f, 1000.f, 10000.f }) {
             const float x = fRect.getX() + std::log(hz / 20) / std::log(1000.f) * fRect.getWidth();
             g.setColour(white.withAlpha(.07f)); g.drawVerticalLine((int) x, fRect.getY(), fRect.getBottom());
@@ -4210,8 +4391,8 @@ updateScope();
         for (int pass = 0; pass < 3; ++pass) {
             const int k = (filtSel + 1 + pass) % 3, type = (int) proc.s.v(k == 0 ? FTYPE : k == 1 ? F2TYPE : F3TYPE); Path path;
             const float cf = jmax(20.f, proc.s.visCut[k].load());
-            for (int x = 0; x <= 356; x += 2) {
-                const float a = Multi::response(type, 20 * std::pow(1000.f, x / 356.f), cf, proc.s.visRes[k], proc.s.solved[k]);
+            for (int x = 0; x <= 348; x += 2) {
+                const float a = Multi::response(type, 20 * std::pow(1000.f, x / 348.f), cf, proc.s.visRes[k], proc.s.solved[k]);
                 const float db = jlimit(-36.f, 24.f, 20 * std::log10(a + 1.0e-5f)), y = fRect.getBottom() - (db + 36) / 60 * fRect.getHeight();
                 if (x == 0) path.startNewSubPath(fRect.getX(), y); else path.lineTo(fRect.getX() + x, y);
             }
@@ -4237,68 +4418,50 @@ updateScope();
     }
     void paint(Graphics& g) override {
         paintAll(g);
-        if (fade < 1) { g.setColour(paper.withAlpha((1 - fade) * .8f)); g.fillRect(0, 56, 960, 452); }
+        if (fade < 1) { g.setColour(back.withAlpha((1 - fade) * .8f)); g.fillRect(0, 56, 960, 452); }
     }
     bool framed(const Panel& pn) const { // tabbed cards share one frame
         if (pn.title.isEmpty() || (pn.page >= 0 && pn.page != page)) return false; return &pn == panels.data() || (&pn - 1)->area != pn.area || (&pn - 1)->page != pn.page;
     }
-    static void title(Graphics& g, const Panel& pn, float lit) { if (pn.title.startsWith("LFO")) return; g.setFont(Font(FontOptions(11.5f, Font::bold))); g.setColour(grey.interpolatedWith(white, .45f + lit * .55f)); g.drawText(pn.title.toUpperCase(), pn.area.getX() + 19, pn.area.getY() + 6, 180, 18, Justification::centredLeft); }
+    static String cased(const String& t) { if (t.length() < 3) return t; String o = t.substring(0, 1) + t.substring(1).toLowerCase(); return t[t.length() - 2] == ' ' ? o.dropLastCharacters(1) + t.getLastCharacters(1) : o; }
+    static void title(Graphics& g, const Panel& pn) { if (pn.title.startsWith("LFO")) return; g.setFont(face(12.5f, true)); g.setColour(white); g.drawText(cased(pn.title), pn.area.getX() + 12, pn.area.getY() + 6, 180, 18, Justification::centredLeft); }
     void miniature(Graphics& g, int o, juce::Rectangle<float> r) {
         Graphics::ScopedSaveState keep(g); Path round; round.addRoundedRectangle(r, 8); g.reduceClipRegion(round); g.drawImage(picture(o), r); const float a = jmin(proc.s.v(SST + o), proc.s.v(SEN + o)), b = jmax(proc.s.v(SST + o), proc.s.v(SEN + o));
         g.setColour(card.withAlpha(.72f)); g.fillRect(r.withWidth(a * r.getWidth())); g.fillRect(r.withTrimmedLeft(b * r.getWidth())); Spectrogram::head(g, r.getX() + proc.s.visPos[o].load() * r.getWidth(), r.getY(), r.getBottom());
-        g.setFont(10.f); const String name = proc.clipName(o) + "  -  drag to scrub, click to edit"; const Rectangle<float> badge(r.getX() + 5, r.getY() + 4, jmin(r.getWidth() - 10, GlyphArrangement::getStringWidth(Font(FontOptions(10.f)), name) + 12), 14); g.setColour(card.withAlpha(.8f)); g.fillRoundedRectangle(badge, 4); g.setColour(ink); g.drawText(name, badge, Justification::centred);
+        g.setFont(face(10.f)); const String name = proc.clipName(o) + "  -  drag to scrub, click to edit"; const Rectangle<float> badge(r.getX() + 5, r.getY() + 4, jmin(r.getWidth() - 10, GlyphArrangement::getStringWidth(face(10.f), name) + 12), 14); g.setColour(card.withAlpha(.8f)); g.fillRoundedRectangle(badge, 4); g.setColour(ink); g.drawText(name, badge, Justification::centred);
     }
     void paintAll(Graphics& g) {
 cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
-            g.setGradientFill(ColourGradient(tint(0xffd3d6db), 480, 0, tint(0xffb2b6bd), 480, 700, true)); g.fillAll();
-            g.setGradientFill(ColourGradient(tint(0xfff0f1f4), 0, 0, tint(0xffd9dce1), 0, 52, false)); g.fillRect(0, 0, getWidth(), 52);
-            g.setGradientFill(ColourGradient(white, 14, 0, cyan, 134, 0, false)); g.setFont(Font(FontOptions(22.f, Font::bold))); g.drawText("CRIMSON", 14, 0, 124, 38, Justification::centredLeft); if (FXONLY) { const Rectangle<float> tag(108, 11, 24, 16); g.setColour(red); g.fillRoundedRectangle(tag, 4); g.setColour(onRed); g.setFont(Font(FontOptions(11.f, Font::bold))); g.drawText("FX", tag, Justification::centred); }
-            g.setColour(grey); g.setFont(10.f); g.drawText("GAIN", 658, 36, 38, 12, Justification::centred); if (FXONLY) g.drawText("MIX", 498, 36, 38, 12, Justification::centred);
-            for (auto& pn : panels) {
-                if (! framed(pn)) continue; const auto area = pn.area.toFloat();
-                for (int k = 3; k > 0; --k) { g.setColour(Colours::black.withAlpha(.022f)); g.fillRoundedRectangle(area.expanded((float) k).translated(0, 1.5f), 10.f + k); }
-                g.setGradientFill(ColourGradient(card.brighter(.3f), 0, area.getY(), card.darker(.035f), 0, area.getBottom(), false)); g.fillRoundedRectangle(area, 10);
-                g.setColour(pale); g.drawRoundedRectangle(area.reduced(.5f), 10, 1);
-                g.setGradientFill(ColourGradient(white.withAlpha(.1f), area.getCentreX(), 0, white.withAlpha(0.f), area.getX() + 12, 0, true)); g.fillRect(pn.area.getX() + 12, pn.area.getY() + 1, pn.area.getWidth() - 24, 1);
-                if (! pn.title.startsWith("LFO")) dot(g, area.getX() + 12, area.getY() + 15, 2); title(g, pn, 0);
-            }
+            g.fillAll(back); g.setColour(card); g.fillRect(0, 0, getWidth(), 52);
+            g.setColour(white); g.setFont(face(18, true)); g.drawText("Crimson", 16, 6, 100, 24, Justification::centredLeft); if (FXONLY) { const Rectangle<float> tag(92, 11, 22, 15); g.setColour(red); g.fillRoundedRectangle(tag, 3); g.setColour(onRed); g.setFont(face(10.5f, true)); g.drawText("FX", tag, Justification::centred); }
+            g.setColour(grey); g.setFont(face(10)); g.drawText("Gain", 658, 36, 38, 12, Justification::centred); if (FXONLY) g.drawText("Mix", 498, 36, 38, 12, Justification::centred);
+            for (auto& pn : panels) if (framed(pn)) { g.setColour(card); g.fillRoundedRectangle(pn.area.toFloat(), 8); title(g, pn); }
         });
-        if (g.clipRegionIntersects({ 0, 48, 960, 5 })) {
-            ColourGradient line(red.withAlpha(0.f), 0, 51, red.withAlpha(0.f), 960, 51, false); line.addColour(.5 + .32 * std::sin(lineAt * .6f), cyan.withAlpha(jlimit(.35f, 1.f, .35f + lineLevel)));
-            g.setGradientFill(line); g.fillRect(0, 51, getWidth(), 1); g.setColour(red.withAlpha(jmin(.35f, lineLevel * .5f))); g.fillRect(0, 49, getWidth(), 2);
-        }
         if (FXONLY && g.clipRegionIntersects({ 306, 4, 54, 30 })) { // how loud the incoming sound is
-            const Rectangle<float> r(308, 15, 48, 8); g.setColour(paper); g.fillRoundedRectangle(r, 4); const float v = jlimit(0.f, 1.f, 1 + std::log10(jmax(.001f, shownLevel)) / 2); if (v > .02f) { g.setGradientFill(ColourGradient(red, r.getX(), 0, cyan, r.getRight(), 0, false)); g.fillRoundedRectangle(r.withWidth(jmax(8.f, v * r.getWidth())), 4); }
+            const Rectangle<float> r(308, 15, 48, 8); g.setColour(pale); g.fillRoundedRectangle(r, 4); const float v = jlimit(0.f, 1.f, 1 + std::log10(jmax(.001f, shownLevel)) / 2); if (v > .02f) { g.setColour(red); g.fillRoundedRectangle(r.withWidth(jmax(8.f, v * r.getWidth())), 4); }
         }
-        const Rectangle<float> pill(tabX, 13, tabW, 26);
-        if (g.clipRegionIntersects(pill.expanded(4).getSmallestIntegerContainer())) {
-            g.setColour(red.withAlpha(.18f)); g.fillRoundedRectangle(pill.expanded(3), 9);
-            g.setGradientFill(ColourGradient(red.brighter(.15f), 0, 13, red.darker(.2f), 0, 39, false)); g.fillRoundedRectangle(pill, 6);
-        }
-        for (size_t i = 0; i < jmin(panels.size(), cardGlow.size()); ++i) if (cardGlow[i] > .01f && framed(panels[i]) && g.clipRegionIntersects(panels[i].area)) {
-            g.setColour(red.withAlpha(cardGlow[i] * .6f)); g.drawRoundedRectangle(panels[i].area.toFloat().reduced(.5f), 10, 1); title(g, panels[i], cardGlow[i]);
-        }
+        g.setColour(red); g.fillRect(tabX + 3, 50.f, tabW - 6, 2.f);
         extras(g);
         if (page != 0) return;
         const auto offLabel = [&](int o) { // oscillators at zero level are dimmed so you can see what is making sound
             const float x0 = 22.f + o * 314; if (! g.clipRegionIntersects(areaOf(7 + o)) || proc.s.v(oscBase(o) + 7) > .001f || proc.s.isRouted(oscBase(o) + 7)) return;
-            g.setColour(card.withAlpha(.6f)); g.fillRoundedRectangle(x0, 120, 288, 82, 8);
-            g.setColour(grey); g.setFont(10.f); g.drawText("OFF: turn up Level", (int) x0 + 150, 186, 132, 13, Justification::centredRight);
+            g.setColour(card.withAlpha(.6f)); g.fillRoundedRectangle(x0, 120, 288, 82, 5);
+            g.setColour(grey); g.setFont(face(10.f)); g.drawText("OFF: turn up Level", (int) x0 + 150, 186, 132, 13, Justification::centredRight);
         };
         struct AtEnd { std::function<void()> f; ~AtEnd() { f(); } } finish { [&] { for (int o = 0; o < 3; ++o) offLabel(o); } };
         for (int o = 0; o < 3; ++o) {
             const float x0 = 22.f + o * 314, mid = 161; const auto area = areaOf(7 + o); if (! g.clipRegionIntersects(area)) continue;
             Graphics::ScopedSaveState save(g); g.reduceClipRegion(area); const int kind = proc.s.kind(o);
-            if (kind >= 2) { g.setColour(paper); g.fillRoundedRectangle(x0, 120, 288, 82, 8); }
+            if (kind >= 2) { g.setColour(paper); g.fillRoundedRectangle(x0, 120, 288, 82, 5); }
             if (kind >= 2) {
-                const auto clip = proc.s.clip[o]; g.setFont(12.f);
+                const auto clip = proc.s.clip[o]; g.setFont(face(12.f));
                 if (clip == nullptr) { g.setColour(grey); g.drawText("Load a sample to start", (int) x0, 120, 288, 82, Justification::centred); continue; }
                 const int len = clip->getNumSamples(); const float pos = proc.s.visPos[o], amt = proc.s.visWarp[o];
                 const float wide = kind == 2 ? (amt > .001f ? amt : 1 - pos) : proc.s.v(oscBase(o) + 6) * .3f;
                 g.setColour(red.withAlpha(.2f)); g.fillRect(jmax(x0, x0 + (kind == 2 ? pos : pos - wide) * 288), 120.f, jmin(288.f, (kind == 2 ? wide : wide * 2) * 288), 82.f);
                 cached(g, 20 + o, (int64) (pointer_sized_int) clip.get() + 5, { (int) x0, 120, 288, 82 }, [&](Graphics& g) { for (int x = 0; x < 288; x += 2) {
                     float peak = .01f; for (int j = 0; j < 12; ++j) peak = jmax(peak, std::abs(clip->getSample(0, jmin(len - 1, int((x + j / 6.f) / 288 * len)))));
-                    g.setColour(red.interpolatedWith(cyan, x / 288.f)); g.fillRect(x0 + x, mid - peak * 36, 1.3f, peak * 72);
+                    g.setColour(red); g.fillRect(x0 + x, mid - peak * 36, 1.3f, peak * 72);
                 } });
                 g.setColour(white); g.fillRect(x0 + pos * 287, 120.f, 1.5f, 82.f);
                 continue;
@@ -4315,7 +4478,7 @@ cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
                 return path;
             };
             cached(g, 23 + o, tableKey(t) + type, area, [&](Graphics& g) {
-                g.setColour(paper); g.fillRoundedRectangle(x0, 120, 288, 82, 8); g.setColour(red.withAlpha(.18f));
+                g.setColour(paper); g.fillRoundedRectangle(x0, 120, 288, 82, 5); g.setColour(red.withAlpha(.18f));
                 for (int k = 0; k < 6; ++k) g.strokePath(trace(k / 5.f, 0, k * 7.f, 10 - k * 4.f), PathStrokeType(1));
             });
             cached(g, 7 + o, keyOf(7 + o), area, [&](Graphics& g) {
@@ -4326,7 +4489,7 @@ cached(g, 0, 1000 + page, getLocalBounds(), [&](Graphics& g) {
                 for (int x = 0; x <= 232; ++x) { const float px = x0 + 10 + pos * 35 + x, y = mid + 10 - pos * 20 - f[x * 2047 / 232] * 24; if (x == 0) live.startNewSubPath(px, y); else live.lineTo(px, y); }
             }
             glow(g, live);
-            if (kind == 1) { g.setColour(grey); g.setFont(10.f); g.drawText("Click for spectral editor", (int) x0 + 6, 122, 200, 13, Justification::centredLeft); }
+            if (kind == 1) { g.setColour(grey); g.setFont(face(10.f)); g.drawText("Click for spectral editor", (int) x0 + 6, 122, 200, 13, Justification::centredLeft); }
             });
         }
     }
@@ -4340,8 +4503,8 @@ struct MainView : AudioProcessorEditor, private Timer {
         return o;
     }
     MainView(Crimson& c) : AudioProcessorEditor(c), proc(c) {
-        static bool loaded = false; if (! loaded) { PropertiesFile file(options()); setSkin(file.getIntValue("skin", 0)); loaded = true; }
-        wearing = skinNow; ui = std::make_unique<Editor>(c);
+        static bool loaded = false; if (! loaded) { PropertiesFile file(options()); setSkin(file.getIntValue("skin", 0), file.getIntValue("dark", 1) != 0); loaded = true; }
+        wearing = lookNow(); ui = std::make_unique<Editor>(c);
         // read the saved size first: setting the limits below resizes the window
         int w = proc.uiWidth;
         if (w == 0) { PropertiesFile file(options()); w = file.getIntValue("width", 960); }
@@ -4355,18 +4518,18 @@ struct MainView : AudioProcessorEditor, private Timer {
         setSize(w, roundToInt(w * (double) HIGH / 960.0)); startTimerHz(15);
     }
     void timerCallback() override { // the skin is shared, so every open Crimson window changes together
-        if (wearing == skinNow || ui->isDragAndDropActive()) return; wearing = skinNow;
-        { PropertiesFile file(options()); file.setValue("skin", skinNow); file.saveIfNeeded(); }
+        if (wearing == lookNow() || ui->isDragAndDropActive()) return; wearing = lookNow();
+        { PropertiesFile file(options()); file.setValue("skin", skinNow); file.setValue("dark", dark ? 1 : 0); file.saveIfNeeded(); }
         const int page = ui->page, env = ui->envSel, filt = ui->filtSel; int lfo[3]; std::copy(ui->lfoSel, ui->lfoSel + 3, lfo);
         ui.reset(); ui = std::make_unique<Editor>(proc); std::copy(lfo, lfo + 3, ui->lfoSel); ui->envSel = env; ui->filtSel = filt; ui->showLfos(); ui->showPage(page); ui->matrix.nameLines();
         addAndMakeVisible(*ui); resized(); repaint();
     }
     ~MainView() override {
         PropertiesFile file(options());
-        file.setValue("width", proc.uiWidth); file.setValue("lines", jmax(0, proc.uiLines)); file.setValue("skin", skinNow);
+        file.setValue("width", proc.uiWidth); file.setValue("lines", jmax(0, proc.uiLines)); file.setValue("skin", skinNow); file.setValue("dark", dark ? 1 : 0);
         file.saveIfNeeded();
     }
-    void paint(Graphics& g) override { g.fillAll(paper); }
+    void paint(Graphics& g) override { g.fillAll(back); }
     void resized() override {
         if (ui == nullptr) return; ui->setTransform(AffineTransform::scale(getWidth() / 960.f, getHeight() / (float) HIGH));
         if (ready) proc.uiWidth = getWidth();
